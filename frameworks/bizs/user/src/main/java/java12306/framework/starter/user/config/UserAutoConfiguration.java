@@ -18,6 +18,9 @@
 package java12306.framework.starter.user.config;
 
 import java12306.framework.starter.user.core.UserTransmitFilter;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.AutoConfigureAfter;
+import java12306.framework.starter.bases.config.ApplicationBaseAutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -27,6 +30,8 @@ import static java12306.framework.starter.bases.constant.FilterOrderConstant.USE
 /**
  * 用户配置自动装配
  */
+@AutoConfiguration
+@AutoConfigureAfter(ApplicationBaseAutoConfiguration.class)
 @ConditionalOnWebApplication
 public class UserAutoConfiguration {
 
