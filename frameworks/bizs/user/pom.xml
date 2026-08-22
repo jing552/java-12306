@@ -6,7 +6,7 @@
         <groupId>java12306</groupId>
         <artifactId>bizs-spring-boot-starter</artifactId>
         <version>0.0.1-SNAPSHOT</version>
-        <relativePath/>
+        <relativePath>../pom.xml</relativePath>
     </parent>
     <groupId>java12306</groupId>
     <artifactId>user-spring-boot-starter</artifactId>
@@ -56,6 +56,10 @@
         <dependency>
             <groupId>com.alibaba.fastjson2</groupId>
             <artifactId>fastjson2</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba</groupId>
+            <artifactId>transmittable-thread-local</artifactId>
         </dependency>
     </dependencies>
 
