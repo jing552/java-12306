@@ -7,6 +7,7 @@
         <groupId>java12306</groupId>
         <artifactId>java12306</artifactId>
         <version>0.0.1-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
     </parent>
 
     <artifactId>frameworks</artifactId>
@@ -14,6 +15,8 @@
 
     <modules>
         <module>base</module>
+        <module>convention</module>
+        <module>bizs</module>
     </modules>
 
     <properties>
