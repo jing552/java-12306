@@ -19,6 +19,11 @@
         <module>bizs</module>
         <module>designpattern</module>
         <module>common</module>
+        <module>database</module>
+        <module>distributedid</module>
+        <module>log</module>
+        <module>idempotent</module>
+        <module>cache</module>
     </modules>
 
     <properties>
