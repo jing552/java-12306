@@ -19,11 +19,13 @@ package java12306.framework.starter.log.config;
 
 import java12306.framework.starter.log.annotation.ILog;
 import java12306.framework.starter.log.core.ILogPrintAspect;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Bean;
 
 /**
  * 日志自动装配
  */
+@AutoConfiguration
 public class LogAutoConfiguration {
 
     /**

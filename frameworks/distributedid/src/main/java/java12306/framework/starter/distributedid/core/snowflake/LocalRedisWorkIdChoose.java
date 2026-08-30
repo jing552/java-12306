@@ -19,7 +19,7 @@ package java12306.framework.starter.distributedid.core.snowflake;
 
 import cn.hutool.core.collection.CollUtil;
 import lombok.extern.slf4j.Slf4j;
-import org.opengoofy.index12306.framework.starter.bases.ApplicationContextHolder;
+import java12306.framework.starter.bases.ApplicationContextHolder;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -32,7 +32,6 @@ import java.util.List;
 
 /**
  * 使用 Redis 获取雪花 WorkId
- * 公众号：马丁玩编程，回复：加群，添加马哥微信（备注：12306）获取项目资料
  */
 @Slf4j
 public class LocalRedisWorkIdChoose extends AbstractWorkIdChooseTemplate implements InitializingBean {

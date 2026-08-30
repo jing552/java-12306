@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 
 @NoArgsConstructor
-public class singleton {
+public class Singleton {
 
     /**
      * 单例对象缓存，使用ConcurrentHashMap保证线程安全

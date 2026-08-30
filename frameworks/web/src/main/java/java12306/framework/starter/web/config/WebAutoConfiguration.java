@@ -20,6 +20,7 @@ package java12306.framework.starter.web.config;
 import java12306.framework.starter.web.GlobalExceptionHandler;
 import java12306.framework.starter.web.initialize.InitializeDispatcherServletController;
 import java12306.framework.starter.web.initialize.InitializeDispatcherServletHandler;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.env.ConfigurableEnvironment;
@@ -30,6 +31,7 @@ import org.springframework.web.client.RestTemplate;
 /**
  * Web 组件自动装配
  */
+@AutoConfiguration
 public class WebAutoConfiguration {
 
     public final static String INITIALIZE_PATH = "/initialize/dispatcher-servlet";

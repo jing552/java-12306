@@ -23,14 +23,14 @@ import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import java12306.framework.starter.database.handler.CustomIdGenerator;
 import java12306.framework.starter.database.handler.MyMetaObjectHandler;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 
 /**
  * MybatisPlus 配置文件
  */
-@Configuration
+@AutoConfiguration
 public class MybatisPlusAutoConfiguration {
 
     /**

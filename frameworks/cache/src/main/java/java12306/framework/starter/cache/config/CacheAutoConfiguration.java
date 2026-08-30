@@ -22,6 +22,7 @@ import java12306.framework.starter.cache.RedisKeySerializer;
 import java12306.framework.starter.cache.StringRedisTemplateProxy;
 import org.redisson.api.RBloomFilter;
 import org.redisson.api.RedissonClient;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -30,6 +31,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 /**
  * 缓存配置自动装配
  */
+@AutoConfiguration
 @AllArgsConstructor
 @EnableConfigurationProperties({RedisDistributedProperties.class, BloomFilterPenetrateProperties.class})
 public class CacheAutoConfiguration {
