@@ -88,3 +88,71 @@
     - RepeatConsumptionException 重复消费异常
     - SpELUtil / LogUtil 工具类
     - IdempotentAutoConfiguration 自动配置类
+
+
+【8.31】
+  ● user-service 实体类与基础配置
+    - UserDO 用户数据实体（含用户名、密码、手机号、身份证、旅客类型等字段，支持 MyBatis-Plus 逻辑删除）
+    - UserReuseDO 用户复用实体
+    - 用户注册/登录请求与响应 DTO
+      · UserRegisterReqDTO（用户名、密码、手机号、身份证）
+      · UserLoginReqDTO（用户名、密码）
+      · UserLoginRespDTO（返回 Token 及用户信息）
+    - 用户相关常量与枚举类
+    - ShardingSphere 分库分表配置（单库 ds，16 张分表 t_user_0 ~ t_user_15）
+    - Nacos 服务注册发现配置（支持环境变量 NACOS_ADDR / NACOS_USERNAME / NACOS_PASSWORD）
+    - RocketMQ 消息队列配置（支持环境变量 ROCKETMQ_ADDR）
+    - Redis 分布式缓存配置
+
+
+【9.1】
+  ● user-service 用户登录与注册业务
+    - UserLoginController 登录控制器（POST /api/user-service/v1/login）
+    - UserRegisterController 注册控制器（POST /api/user-service/v1/register）
+    - UserLoginService 登录服务接口与实现
+      · 基于责任链模式处理登录流程（参数校验 → 用户查询 → 密码验证 → Token 生成）
+      · JWT Token 生成与下发
+      · 登录成功后返回用户信息及 Token
+    - UserRegisterService 注册服务接口与实现
+      · 用户名唯一性校验（布隆过滤器 + 缓存穿透保护）
+      · 密码加密存储
+      · 用户信息写入数据库
+
+  ● 修复与调优
+    - 修复 user-service 缺少 Nacos Discovery 依赖导致服务无法注册
+    - 修复 user-service 缺少 MySQL Connector 依赖导致数据库连接失败
+    - 修复 ShardingSphere 配置（actualDataNodes 从 ds_${0..1} 调整为 ds.t_user_${0..15}）
+    - 修复 BaseDO 找不到的编译错误（补充 database-spring-boot-starter 依赖）
+    - 修复 javax.xml.bind.DatatypeConverter 缺失问题（Java 17 需额外引入 jaxb-api）
+
+
+【9.2】
+  ● gateway-service 网关搭建与路由配置
+    - GatewayServiceApplication 网关启动类（Spring Cloud Gateway 响应式网关）
+    - TokenValidateGatewayFilterFactory 令牌验证过滤器
+      · 支持黑名单路径配置，仅对指定路径进行 Token 校验
+      · 校验通过后将用户信息注入请求头（userId / username / realName）
+      · 注销接口额外传递 Token 用于服务端验证
+    - JWTUtil 令牌工具类（生成/解析 JWT Token，支持 HS512 签名算法）
+    - UserInfoDTO 用户信息传输对象
+    - Config 过滤器配置属性类
+    - application-dev.yaml 路由配置
+      · /api/user-service/**  →  lb://java12306-user-service
+      · /api/ticket-service/** →  lb://java12306-ticket-service
+      · /api/pay-service/**    →  lb://java12306-pay-service
+      · /api/order-service/**  →  lb://java12306-order-service
+    - Nacos 服务注册发现（含用户名密码认证，支持 gRPC 9848 端口通信）
+    - Spring Cloud LoadBalancer 负载均衡（lb:// 协议，排除 cache 避免阻塞）
+
+  ● 修复与调优
+    - 修复 gateway-service 缺少 Spring Cloud Gateway、Nacos Discovery、LoadBalancer 依赖
+    - 修复路由 URI 格式（去掉多余路径后缀，仅保留 lb://服务名）
+    - 修复 WeightCalculatorWebFilter 在响应式线程中阻塞的问题（GatewayConfig 后处理器）
+    - 修复 Nacos gRPC 9848 端口未开放导致服务注册失败
+    - 修复 jjwt 0.9.1 在 Java 17 下缺少 javax.xml.bind.DatatypeConverter 的问题
+    - Nginx 反向代理配置：前端请求 /api → Gateway 9000 → 路由到各微服务
+
+  ● 基础设施
+    - 云服务器部署 Nacos（8848/9848/9849）、RocketMQ（9876）
+    - 本地数据库 12306 建立 16 张用户分表 t_user_0 ~ t_user_15
+    - 全链路联调通过：前端 → Nginx → Gateway(9000) → UserService(9001)

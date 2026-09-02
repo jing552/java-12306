@@ -1,0 +1,25 @@
+server:
+  port: 9000
+spring:
+  application:
+    name: java12306-gateway${unique-name:}-service
+  profiles:
+    active: dev
+    # active: aggregation
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:localhost:8848}
+      # Nacos 登录用户名
+      username: ${NACOS_USERNAME:nacos}
+      # Nacos 登录密码
+      password: ${NACOS_PASSWORD:nacos}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: '*'
+  metrics:
+    tags:
+      application: ${spring.application.name}

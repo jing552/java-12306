@@ -1,0 +1,107 @@
+# ==================== 数据源配置 ====================
+# 单数据库，使用 HikariCP 连接池
+dataSources:
+  ds:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: jdbc:mysql://127.0.0.1:3306/12306?useUnicode=true&characterEncoding=UTF-8&rewriteBatchedStatements=true&allowMultiQueries=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: ${DB_PASSWORD:1234}
+
+# ==================== 分片 & 加密规则 ====================
+rules:
+  # ---------- 分片规则 ----------
+  # 单库 16 张表，仅分表不分库
+  - !SHARDING
+    tables:
+      # 用户表：根据 username 哈希取模分表
+      t_user:
+        actualDataNodes: ds.t_user_${0..15}
+        tableStrategy:
+          standard:
+            shardingColumn: username
+            shardingAlgorithmName: user_table_hash_mod
+      # 乘车人表：根据 username 哈希取模分表
+      t_passenger:
+        actualDataNodes: ds.t_passenger_${0..15}
+        tableStrategy:
+          standard:
+            shardingColumn: username
+            shardingAlgorithmName: passenger_table_hash_mod
+      # 用户邮箱表：根据 mail 哈希取模分表
+      t_user_mail:
+        actualDataNodes: ds.t_user_mail_${0..15}
+        tableStrategy:
+          standard:
+            shardingColumn: mail
+            shardingAlgorithmName: t_user_mail_table_hash_mod
+      # 用户手机号表：根据 phone 哈希取模分表
+      t_user_phone:
+        actualDataNodes: ds.t_user_phone_${0..15}
+        tableStrategy:
+          standard:
+            shardingColumn: phone
+            shardingAlgorithmName: t_user_phone_table_hash_mod
+    # 分表算法：内置 HASH_MOD，对分片键哈希后取模 16 确定落入哪张表
+    shardingAlgorithms:
+      user_table_hash_mod:
+        type: HASH_MOD
+        props:
+          sharding-count: 16
+      passenger_table_hash_mod:
+        type: HASH_MOD
+        props:
+          sharding-count: 16
+      t_user_mail_table_hash_mod:
+        type: HASH_MOD
+        props:
+          sharding-count: 16
+      t_user_phone_table_hash_mod:
+        type: HASH_MOD
+        props:
+          sharding-count: 16
+
+  # ---------- 数据加密规则 ----------
+  # 对敏感字段使用 AES 加密存储，查询时自动解密
+  - !ENCRYPT
+    tables:
+      t_user:
+        columns:
+          # 身份证号加密
+          id_card:
+            cipherColumn: id_card
+            encryptorName: common_encryptor
+          # 手机号加密
+          phone:
+            cipherColumn: phone
+            encryptorName: common_encryptor
+          # 邮箱加密
+          mail:
+            cipherColumn: mail
+            encryptorName: common_encryptor
+          # 地址加密
+          address:
+            cipherColumn: address
+            encryptorName: common_encryptor
+      t_passenger:
+        columns:
+          id_card:
+            cipherColumn: id_card
+            encryptorName: common_encryptor
+          phone:
+            cipherColumn: phone
+            encryptorName: common_encryptor
+        # 允许使用加密列进行查询
+        queryWithCipherColumn: true
+    # 加密器：AES 对称加密
+    encryptors:
+      common_encryptor:
+        type: AES
+        props:
+          # AES 密钥（生产环境应使用更安全的密钥管理方案）
+          aes-key-value: d6oadClrrb9A3GWo
+
+# ==================== 全局属性 ====================
+props:
+  # 是否打印 SQL（开发调试用，生产环境建议关闭）
+  sql-show: true
