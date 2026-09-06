@@ -63,7 +63,7 @@ public class PassengerController {
      */
     @Idempotent(
             uniqueKeyPrefix = "index12306-user:lock_passenger-alter:",
-            key = "T(org.opengoofy.index12306.frameworks.starter.user.core.UserContext).getUsername()",
+            key = "T(com.java12306.framework.starter.user.core.UserContext).getUsername()",
             type = IdempotentTypeEnum.SPEL,
             scene = IdempotentSceneEnum.RESTAPI,
             message = "正在新增乘车人，请稍后再试..."
@@ -79,7 +79,7 @@ public class PassengerController {
      */
     @Idempotent(
             uniqueKeyPrefix = "index12306-user:lock_passenger-alter:",
-            key = "T(org.opengoofy.index12306.frameworks.starter.user.core.UserContext).getUsername()",
+            key = "T(com.java12306.framework.starter.user.core.UserContext).getUsername()",
             type = IdempotentTypeEnum.SPEL,
             scene = IdempotentSceneEnum.RESTAPI,
             message = "正在修改乘车人，请稍后再试..."
@@ -94,8 +94,8 @@ public class PassengerController {
      * 移除乘车人
      */
     @PostMapping("/api/user-service/passenger/remove")
-    public Result<Void> removePassenger(@RequestBody PassengerRemoveReqDTO requestParam) {
+    public Result<List<PassengerRespDTO>> removePassenger(@RequestBody PassengerRemoveReqDTO requestParam) {
         passengerService.removePassenger(requestParam);
-        return Results.success();
+        return Results.success(passengerService.listPassengerQueryByUsername(UserContext.getUsername()));
     }
 }

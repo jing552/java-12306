@@ -21,7 +21,7 @@ import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import com.java12306.framework.starter.database.Base.BaseDO;
+import com.java12306.framework.starter.database.base.BaseDO;
 
 /**
  * 用户名复用表实体

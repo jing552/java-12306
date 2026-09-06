@@ -15,16 +15,28 @@
  * limitations under the License.
  */
 
-package com.java12306;
+package com.java12306.ticketservice.dto.resp;
+
+import lombok.Data;
 
 /**
- * Hello world!
- *
+ * 地区&站点分页查询响应参数
  */
-public class ticketServiceApplication
-{
-    public static void main( String[] args )
-    {
-        System.out.println( "Hello World!" );
-    }
+@Data
+public class RegionStationQueryRespDTO {
+
+    /**
+     * 名称
+     */
+    private String name;
+
+    /**
+     * 地区编码
+     */
+    private String code;
+
+    /**
+     * 拼音
+     */
+    private String spell;
 }

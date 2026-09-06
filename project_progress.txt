@@ -156,3 +156,8 @@
     - 云服务器部署 Nacos（8848/9848/9849）、RocketMQ（9876）
     - 本地数据库 12306 建立 16 张用户分表 t_user_0 ~ t_user_15
     - 全链路联调通过：前端 → Nginx → Gateway(9000) → UserService(9001)
+
+9.4  user-service功能测试 细节优化
+9.5  gateway-service中dao dto common toolkit包的导入
+9.6  更换为微服务分库分表架构的数据库
+

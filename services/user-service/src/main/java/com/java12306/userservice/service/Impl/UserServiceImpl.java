@@ -32,12 +32,16 @@ import com.java12306.userservice.dto.req.UserUpdateReqDTO;
 import com.java12306.userservice.dto.resp.UserQueryActualRespDTO;
 import com.java12306.userservice.dto.resp.UserQueryRespDTO;
 import com.java12306.userservice.service.UserService;
+import com.java12306.framework.starter.cache.DistributedCache;
 import com.java12306.framework.starter.common.toolkit.BeanUtil;
 import com.java12306.framework.starter.convention.exception.ClientException;
 import org.springframework.stereotype.Service;
 
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
+
+import static com.java12306.userservice.common.constant.RedisKeyConstant.USER_DELETION_COUNT;
 
 /**
  * 用户信息接口实现层
@@ -49,7 +53,11 @@ public class UserServiceImpl implements UserService {
     private final UserMapper userMapper;
     private final UserDeletionMapper userDeletionMapper;
     private final UserMailMapper userMailMapper;
+    private final DistributedCache distributedCache;
 
+    /**
+     * 根据用户ID查询用户信息
+     */
     @Override
     public UserQueryRespDTO queryUserByUserId(String userId) {
         LambdaQueryWrapper<UserDO> queryWrapper = Wrappers.lambdaQuery(UserDO.class)
@@ -61,6 +69,9 @@ public class UserServiceImpl implements UserService {
         return BeanUtil.convert(userDO, UserQueryRespDTO.class);
     }
 
+    /**
+     * 根据用户名查询用户信息
+     */
     @Override
     public UserQueryRespDTO queryUserByUsername(String username) {
         LambdaQueryWrapper<UserDO> queryWrapper = Wrappers.lambdaQuery(UserDO.class)
@@ -72,28 +83,43 @@ public class UserServiceImpl implements UserService {
         return BeanUtil.convert(userDO, UserQueryRespDTO.class);
     }
 
+    /**
+     * 根据用户名查询用户完整信息（含证件号等敏感字段）
+     */
     @Override
     public UserQueryActualRespDTO queryActualUserByUsername(String username) {
         return BeanUtil.convert(queryUserByUsername(username), UserQueryActualRespDTO.class);
     }
 
+    /**
+     * 根据证件类型和证件号查询用户注销次数，优先从缓存获取
+     */
     @Override
     public Integer queryUserDeletionNum(Integer idType, String idCard) {
-        LambdaQueryWrapper<UserDeletionDO> queryWrapper = Wrappers.lambdaQuery(UserDeletionDO.class)
-                .eq(UserDeletionDO::getIdType, idType)
-                .eq(UserDeletionDO::getIdCard, idCard);
-        // TODO 此处应该先查缓存
-        Long deletionCount = userDeletionMapper.selectCount(queryWrapper);
-        return Optional.ofNullable(deletionCount).map(Long::intValue).orElse(0);
+        String cacheKey = USER_DELETION_COUNT + idType + ":" + idCard;
+        return distributedCache.get(cacheKey, Integer.class, () -> {
+            LambdaQueryWrapper<UserDeletionDO> queryWrapper = Wrappers.lambdaQuery(UserDeletionDO.class)
+                    .eq(UserDeletionDO::getIdType, idType)
+                    .eq(UserDeletionDO::getIdCard, idCard);
+            Long deletionCount = userDeletionMapper.selectCount(queryWrapper);
+            return Optional.ofNullable(deletionCount).map(Long::intValue).orElse(0);
+        }, 30, TimeUnit.MINUTES);
     }
 
+    /**
+     * 更新用户信息，若邮箱变更则同步更新用户邮箱关联表
+     */
     @Override
     public void update(UserUpdateReqDTO requestParam) {
+        // 1. 查询当前用户的原有信息（用于后续邮箱变更对比）
         UserQueryRespDTO userQueryRespDTO = queryUserByUsername(requestParam.getUsername());
+        // 2. 将请求参数转换为数据库实体
         UserDO userDO = BeanUtil.convert(requestParam, UserDO.class);
+        // 3. 按用户名作为条件执行更新
         LambdaUpdateWrapper<UserDO> userUpdateWrapper = Wrappers.lambdaUpdate(UserDO.class)
                 .eq(UserDO::getUsername, requestParam.getUsername());
         userMapper.update(userDO, userUpdateWrapper);
+        // 4. 如果邮箱有变更，则同步更新用户邮箱关联表：先删除旧邮箱记录，再插入新邮箱记录
         if (StrUtil.isNotBlank(requestParam.getMail()) && !Objects.equals(requestParam.getMail(), userQueryRespDTO.getMail())) {
             LambdaUpdateWrapper<UserMailDO> updateWrapper = Wrappers.lambdaUpdate(UserMailDO.class)
                     .eq(UserMailDO::getMail, userQueryRespDTO.getMail());

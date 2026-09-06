@@ -15,35 +15,43 @@
  * limitations under the License.
  */
 
-package com.java12306.framework.starter.database.Base;
+package com.java12306.ticketservice.dto.resp;
 
-import com.baomidou.mybatisplus.annotation.FieldFill;
-import com.baomidou.mybatisplus.annotation.TableField;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 import java.util.Date;
 
 /**
- * 数据持久层基础属性
+ * 列车站点查询响应参数
  */
 @Data
-public class BaseDO {
+public class TrainStationQueryRespDTO {
 
     /**
-     * 创建时间
+     * 站序
      */
-    @TableField(fill = FieldFill.INSERT)
-    private Date createTime;
+    private String sequence;
 
     /**
-     * 修改时间
+     * 站名
      */
-    @TableField(fill = FieldFill.INSERT_UPDATE)
-    private Date updateTime;
+    private String departure;
 
     /**
-     * 删除标志
+     * 到站时间
      */
-    @TableField(fill = FieldFill.INSERT)
-    private Integer delFlag;
+    @JsonFormat(pattern = "HH:mm", timezone = "GMT+8")
+    private Date arrivalTime;
+
+    /**
+     * 出发时间
+     */
+    @JsonFormat(pattern = "HH:mm", timezone = "GMT+8")
+    private Date departureTime;
+
+    /**
+     * 停留时间
+     */
+    private Integer stopoverTime;
 }

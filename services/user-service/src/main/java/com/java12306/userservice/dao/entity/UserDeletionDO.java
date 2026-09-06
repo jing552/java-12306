@@ -22,7 +22,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import com.java12306.framework.starter.database.Base.BaseDO;
+import com.java12306.framework.starter.database.base.BaseDO;
 
 /**
  * 用户注销表实体

@@ -1,0 +1,88 @@
+# ==================== 数据源配置 ====================
+# 分库分表：2 个数据库，使用 HikariCP 连接池
+dataSources:
+  ds0:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: jdbc:mysql://127.0.0.1:3306/12306_ticket_0?useUnicode=true&characterEncoding=UTF-8&rewriteBatchedStatements=true&allowMultiQueries=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: 1234
+  ds1:
+    dataSourceClassName: com.zaxxer.hikari.HikariDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    jdbcUrl: jdbc:mysql://127.0.0.1:3306/12306_ticket_1?useUnicode=true&characterEncoding=UTF-8&rewriteBatchedStatements=true&allowMultiQueries=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+    username: root
+    password: 1234
+
+# ==================== 分片规则 ====================
+rules:
+  - !SHARDING
+    tables:
+      # 车票表：根据 username 哈希取模分库分表
+      t_ticket:
+        actualDataNodes: ds${0..1}.t_ticket_${0..15}
+        databaseStrategy:
+          standard:
+            shardingColumn: username
+            shardingAlgorithmName: ticket_database_hash_mod
+        tableStrategy:
+          standard:
+            shardingColumn: username
+            shardingAlgorithmName: ticket_table_hash_mod
+      # 座位表：根据 train_id 哈希取模分库分表
+      t_seat:
+        actualDataNodes: ds${0..1}.t_seat_${0..15}
+        databaseStrategy:
+          standard:
+            shardingColumn: train_id
+            shardingAlgorithmName: seat_database_hash_mod
+        tableStrategy:
+          standard:
+            shardingColumn: train_id
+            shardingAlgorithmName: seat_table_hash_mod
+      # 列车表：广播表，每个库都有一份完整数据
+      t_train:
+        actualDataNodes: ds${0..1}.t_train
+      # 车站表：广播表，每个库都有一份完整数据
+      t_station:
+        actualDataNodes: ds${0..1}.t_station
+      # 地区表：广播表，每个库都有一份完整数据
+      t_region:
+        actualDataNodes: ds${0..1}.t_region
+      # 车厢表：广播表，每个库都有一份完整数据
+      t_carriage:
+        actualDataNodes: ds${0..1}.t_carriage
+      # 列车站点表：广播表，每个库都有一份完整数据
+      t_train_station:
+        actualDataNodes: ds${0..1}.t_train_station
+      # 列车站点关系表：广播表，每个库都有一份完整数据
+      t_train_station_relation:
+        actualDataNodes: ds${0..1}.t_train_station_relation
+      # 列车站点价格表：广播表，每个库都有一份完整数据
+      t_train_station_price:
+        actualDataNodes: ds${0..1}.t_train_station_price
+    # 分片算法
+    shardingAlgorithms:
+      # ========== 分库算法：对分片键哈希后取模 2 确定落入哪个库 ==========
+      ticket_database_hash_mod:
+        type: HASH_MOD
+        props:
+          sharding-count: 2
+      seat_database_hash_mod:
+        type: HASH_MOD
+        props:
+          sharding-count: 2
+      # ========== 分表算法：对分片键哈希后取模 16 确定落入哪张表 ==========
+      ticket_table_hash_mod:
+        type: HASH_MOD
+        props:
+          sharding-count: 16
+      seat_table_hash_mod:
+        type: HASH_MOD
+        props:
+          sharding-count: 16
+
+# ==================== 全局属性 ====================
+props:
+  # 是否打印 SQL（开发调试用，生产环境建议关闭）
+  sql-show: true

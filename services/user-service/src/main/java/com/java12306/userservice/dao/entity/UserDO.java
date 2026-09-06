@@ -19,7 +19,7 @@ package com.java12306.userservice.dao.entity;
 
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
-import com.java12306.framework.starter.database.Base.BaseDO;
+import com.java12306.framework.starter.database.base.BaseDO;
 
 /**
  * 用户信息实体

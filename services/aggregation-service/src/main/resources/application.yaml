@@ -1,0 +1,55 @@
+# ==================== 服务基础配置 ====================
+server:
+  port: 9005
+
+spring:
+  application:
+    name: java12306-aggregation${unique-name:}-service
+  datasource:
+    driver-class-name: org.apache.shardingsphere.driver.ShardingSphereDriver
+    url: jdbc:shardingsphere:classpath:shardingsphere-config.yaml
+  data:
+    redis:
+      host: 127.0.0.1
+      port: 6379
+      password: ${REDIS_PASSWORD:1234}
+  cloud:
+    nacos:
+      discovery:
+        server-addr: ${NACOS_ADDR:120.55.185.140:8848}
+      password: ${NACOS_PASSWORD:nacos}
+      username: ${NACOS_USERNAME:nacos}
+    sentinel:
+      transport:
+        dashboard: localhost:8686
+        port: 8719
+
+rocketmq:
+  name-server: ${ROCKETMQ_ADDR:120.55.185.140:9876}
+  producer:
+    group: ${spring.application.name}
+
+mybatis-plus:
+  global-config:
+    db-config:
+      logic-delete-field: delFlag
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+framework:
+  fastjson:
+    safe-mode: true
+  cache:
+    redis:
+      value-timeout: 50000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: '*'
+  metrics:
+    tags:
+      application: ${spring.application.name}

@@ -1,0 +1,84 @@
+# ==================== 服务基础配置 ====================
+server:
+  # 服务端口号
+  port: 9002
+
+# ==================== Spring 核心配置 ====================
+spring:
+  application:
+    # 服务名称，注册到 Nacos 时的标识
+    # ${unique-name:} 为空时默认不追加后缀，多实例部署时可传入 -Dunique-name=xxx 区分
+    name: java12306-ticket${unique-name:}-service
+  datasource:
+    # 使用 ShardingSphere JDBC 驱动，实现分库分表
+    driver-class-name: org.apache.shardingsphere.driver.ShardingSphereDriver
+    # ShardingSphere 配置文件路径，实际分片规则在 shardingsphere-config.yaml 中定义
+    url: jdbc:shardingsphere:classpath:shardingsphere-config.yaml
+  data:
+    redis:
+      # Redis 服务地址
+      host: 127.0.0.1
+      # Redis 端口
+      port: 6379
+      # Redis 连接密码
+      password: ${REDIS_PASSWORD:1234}
+  cloud:
+    nacos:
+      discovery:
+        # Nacos 注册中心地址（云服务器）
+        server-addr: ${NACOS_ADDR:120.55.185.140:8848}
+      # Nacos 登录密码
+      password: ${NACOS_PASSWORD:nacos}
+      # Nacos 登录用户名
+      username: ${NACOS_USERNAME:nacos}
+    sentinel:
+      transport:
+        # Sentinel 控制台地址
+        dashboard: localhost:8686
+        # Sentinel 客户端通信端口，用于接收控制台的限流规则
+        port: 8719
+
+# ==================== RocketMQ 消息队列配置 ====================
+rocketmq:
+  # NameServer 地址（云服务器）
+  name-server: ${ROCKETMQ_ADDR:120.55.185.140:9876}
+  producer:
+    # 生产者组名，同一组生产者发送同一类消息
+    group: ${spring.application.name}
+
+# ==================== MyBatis-Plus 配置 ====================
+mybatis-plus:
+  global-config:
+    db-config:
+      # 逻辑删除字段名，与 BaseDO 中的 delFlag 字段对应
+      logic-delete-field: delFlag
+      # 逻辑删除标识值：1 表示已删除
+      logic-delete-value: 1
+      # 逻辑未删除标识值：0 表示未删除
+      logic-not-delete-value: 0
+  configuration:
+    # SQL 日志输出到控制台，便于开发调试（生产环境建议关闭）
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+
+# ==================== 自定义框架配置 ====================
+framework:
+  fastjson:
+    # 开启 FastJSON 安全模式，防止反序列化漏洞攻击
+    safe-mode: true
+  cache:
+    redis:
+      # 缓存默认过期时间，单位毫秒（约 50 秒）
+      value-timeout: 50000
+
+# ==================== Spring Actuator 监控配置 ====================
+management:
+  endpoints:
+    web:
+      exposure:
+        # 暴露所有 Actuator 端点，包括 health、info、metrics 等
+        # 生产环境建议按需暴露，避免安全风险
+        include: '*'
+  metrics:
+    tags:
+      # 指标标签中附带应用名，便于 Prometheus 等监控系统区分不同服务
+      application: ${spring.application.name}
