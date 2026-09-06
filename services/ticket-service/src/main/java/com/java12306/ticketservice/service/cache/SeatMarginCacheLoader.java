@@ -42,7 +42,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
-import static com.java12306.ticketservice.common.constant.Index12306Constant.ADVANCE_TICKET_DAY;
+import static com.java12306.ticketservice.common.constant.Java12306Constant.ADVANCE_TICKET_DAY;
 import static com.java12306.ticketservice.common.constant.RedisKeyConstant.*;
 
 /**

@@ -45,7 +45,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import static com.java12306.ticketservice.common.constant.Index12306Constant.ADVANCE_TICKET_DAY;
+import static com.java12306.ticketservice.common.constant.Java12306Constant.ADVANCE_TICKET_DAY;
 import static com.java12306.ticketservice.common.constant.RedisKeyConstant.STATION_ALL;
 import static com.java12306.ticketservice.common.constant.RedisKeyConstant.REGION_STATION;
 import static com.java12306.ticketservice.common.constant.RedisKeyConstant.LOCK_QUERY_REGION_STATION_LIST;

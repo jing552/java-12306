@@ -55,7 +55,7 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static com.java12306.ticketservice.common.constant.Index12306Constant.ADVANCE_TICKET_DAY;
+import static com.java12306.ticketservice.common.constant.Java12306Constant.ADVANCE_TICKET_DAY;
 import static com.java12306.ticketservice.common.constant.RedisKeyConstant.LOCK_TICKET_AVAILABILITY_TOKEN_BUCKET;
 import static com.java12306.ticketservice.common.constant.RedisKeyConstant.TICKET_AVAILABILITY_TOKEN_BUCKET;
 import static com.java12306.ticketservice.common.constant.RedisKeyConstant.TRAIN_INFO;

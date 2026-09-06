@@ -22,7 +22,7 @@ import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
-import com.java12306.ticketservice.common.constant.Index12306Constant;
+import com.java12306.ticketservice.common.constant.Java12306Constant;
 import com.java12306.ticketservice.dao.entity.TrainDO;
 import com.java12306.ticketservice.dao.entity.TrainStationDO;
 import com.java12306.ticketservice.dao.mapper.TrainMapper;
@@ -38,7 +38,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-import static com.java12306.ticketservice.common.constant.Index12306Constant.ADVANCE_TICKET_DAY;
+import static com.java12306.ticketservice.common.constant.Java12306Constant.ADVANCE_TICKET_DAY;
 import static com.java12306.ticketservice.common.constant.RedisKeyConstant.TRAIN_INFO;
 import static com.java12306.ticketservice.common.constant.RedisKeyConstant.TRAIN_STATION_STOPOVER_DETAIL;
 
@@ -90,7 +90,7 @@ public class TrainPurchaseTicketParamVerifyChainHandler implements TrainPurchase
                     List<TrainStationDO> actualTrainStationList = trainStationMapper.selectList(queryWrapper);
                     return CollUtil.isNotEmpty(actualTrainStationList) ? JSON.toJSONString(actualTrainStationList) : null;
                 },
-                Index12306Constant.ADVANCE_TICKET_DAY,
+                Java12306Constant.ADVANCE_TICKET_DAY,
                 TimeUnit.DAYS
         );
         List<TrainStationDO> trainDOList = JSON.parseArray(trainStationStopoverDetailStr, TrainStationDO.class);

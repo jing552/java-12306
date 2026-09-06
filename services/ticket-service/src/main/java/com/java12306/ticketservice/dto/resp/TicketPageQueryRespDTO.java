@@ -21,7 +21,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import com.java12306.biz.ticketservice.dto.domain.TicketListDTO;
+import com.java12306.ticketservice.dto.domain.TicketListDTO;
 
 import java.util.List;
 

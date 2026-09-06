@@ -116,7 +116,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
-import static com.java12306.ticketservice.common.constant.Index12306Constant.ADVANCE_TICKET_DAY;
+import static com.java12306.ticketservice.common.constant.Java12306Constant.ADVANCE_TICKET_DAY;
 import static com.java12306.ticketservice.common.constant.RedisKeyConstant.LOCK_PURCHASE_TICKETS;
 import static com.java12306.ticketservice.common.constant.RedisKeyConstant.LOCK_PURCHASE_TICKETS_V2;
 import static com.java12306.ticketservice.common.constant.RedisKeyConstant.LOCK_REGION_TRAIN_STATION;

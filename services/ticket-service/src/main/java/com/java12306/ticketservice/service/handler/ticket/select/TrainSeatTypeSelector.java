@@ -33,6 +33,7 @@ import com.java12306.ticketservice.remote.dto.PassengerRespDTO;
 import com.java12306.ticketservice.service.SeatService;
 import com.java12306.ticketservice.service.handler.ticket.dto.SelectSeatDTO;
 import com.java12306.ticketservice.service.handler.ticket.dto.TrainPurchaseTicketRespDTO;
+import com.java12306.framework.starter.convention.errorcode.BaseErrorCode;
 import com.java12306.framework.starter.convention.exception.RemoteException;
 import com.java12306.framework.starter.convention.exception.ServiceException;
 import com.java12306.framework.starter.convention.result.Result;
@@ -99,7 +100,7 @@ public final class TrainSeatTypeSelector {
         try {
             passengerRemoteResult = userRemoteService.listPassengerQueryByIds(UserContext.getUsername(), passengerIds);
             if (!passengerRemoteResult.isSuccess() || CollUtil.isEmpty(passengerRemoteResultList = passengerRemoteResult.getData())) {
-                throw new RemoteException("用户服务远程调用查询乘车人相关信息错误");
+                throw new RemoteException("用户服务远程调用查询乘车人相关信息错误", BaseErrorCode.REMOTE_ERROR);
             }
         } catch (Throwable ex) {
             if (ex instanceof RemoteException) {

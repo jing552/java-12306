@@ -18,7 +18,7 @@
 package com.java12306.ticketservice.dto.req;
 
 import lombok.Data;
-import com.java12306.biz.ticketservice.dto.domain.PurchaseTicketPassengerDetailDTO;
+import com.java12306.ticketservice.dto.domain.PurchaseTicketPassengerDetailDTO;
 
 import java.util.List;
 
