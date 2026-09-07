@@ -1,28 +1,23 @@
-# ==================== 数据源配置 ====================
-# 分库分表：2 个数据库，使用 HikariCP 连接池
 dataSources:
-  ds0:
+  ds_0:
     dataSourceClassName: com.zaxxer.hikari.HikariDataSource
     driverClassName: com.mysql.cj.jdbc.Driver
     jdbcUrl: jdbc:mysql://127.0.0.1:3306/12306_user_0?useUnicode=true&characterEncoding=UTF-8&rewriteBatchedStatements=true&allowMultiQueries=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: root
     password: 1234
-  ds1:
+
+  ds_1:
     dataSourceClassName: com.zaxxer.hikari.HikariDataSource
     driverClassName: com.mysql.cj.jdbc.Driver
     jdbcUrl: jdbc:mysql://127.0.0.1:3306/12306_user_1?useUnicode=true&characterEncoding=UTF-8&rewriteBatchedStatements=true&allowMultiQueries=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: root
     password: 1234
 
-# ==================== 分片 & 加密规则 ====================
 rules:
-  # ---------- 分片规则 ----------
-  # 分库分表：2 库 × 16 表 = 32 个分片
   - !SHARDING
     tables:
-      # 用户表：根据 username 哈希取模分库分表
       t_user:
-        actualDataNodes: ds${0..1}.t_user_${0..15}
+        actualDataNodes: ds_${0..1}.t_user_${0..31}
         databaseStrategy:
           standard:
             shardingColumn: username
@@ -31,9 +26,8 @@ rules:
           standard:
             shardingColumn: username
             shardingAlgorithmName: user_table_hash_mod
-      # 乘车人表：根据 username 哈希取模分库分表
       t_passenger:
-        actualDataNodes: ds${0..1}.t_passenger_${0..15}
+        actualDataNodes: ds_${0..1}.t_passenger_${0..31}
         databaseStrategy:
           standard:
             shardingColumn: username
@@ -42,9 +36,8 @@ rules:
           standard:
             shardingColumn: username
             shardingAlgorithmName: passenger_table_hash_mod
-      # 用户邮箱表：根据 mail 哈希取模分库分表
       t_user_mail:
-        actualDataNodes: ds${0..1}.t_user_mail_${0..15}
+        actualDataNodes: ds_${0..1}.t_user_mail_${0..31}
         databaseStrategy:
           standard:
             shardingColumn: mail
@@ -53,9 +46,8 @@ rules:
           standard:
             shardingColumn: mail
             shardingAlgorithmName: t_user_mail_table_hash_mod
-      # 用户手机号表：根据 phone 哈希取模分库分表
       t_user_phone:
-        actualDataNodes: ds${0..1}.t_user_phone_${0..15}
+        actualDataNodes: ds_${0..1}.t_user_phone_${0..31}
         databaseStrategy:
           standard:
             shardingColumn: phone
@@ -64,100 +56,64 @@ rules:
           standard:
             shardingColumn: phone
             shardingAlgorithmName: t_user_phone_table_hash_mod
-      # 用户注销表：根据 id_card 哈希取模分库分表
-      t_user_deletion:
-        actualDataNodes: ds${0..1}.t_user_deletion_${0..15}
-        databaseStrategy:
-          standard:
-            shardingColumn: id_card
-            shardingAlgorithmName: t_user_deletion_database_hash_mod
-        tableStrategy:
-          standard:
-            shardingColumn: id_card
-            shardingAlgorithmName: t_user_deletion_table_hash_mod
-      # 用户名复用表：根据 username 哈希取模分库分表
-      t_user_reuse:
-        actualDataNodes: ds${0..1}.t_user_reuse_${0..15}
-        databaseStrategy:
-          standard:
-            shardingColumn: username
-            shardingAlgorithmName: t_user_reuse_database_hash_mod
-        tableStrategy:
-          standard:
-            shardingColumn: username
-            shardingAlgorithmName: t_user_reuse_table_hash_mod
-    # 分片算法
     shardingAlgorithms:
-      # ========== 分库算法：对分片键哈希后取模 2 确定落入哪个库 ==========
       user_database_hash_mod:
-        type: HASH_MOD
+        type: CLASS_BASED
         props:
-          sharding-count: 2
+          sharding-count: 32
+          table-sharding-count: 16
+          strategy: standard
+          algorithmClassName: com.java12306.framework.starter.database.algorithm.sharding.CustomDbHashModShardingAlgorithm
       passenger_database_hash_mod:
-        type: HASH_MOD
+        type: CLASS_BASED
         props:
-          sharding-count: 2
+          sharding-count: 32
+          table-sharding-count: 16
+          strategy: standard
+          algorithmClassName: com.java12306.framework.starter.database.algorithm.sharding.CustomDbHashModShardingAlgorithm
       t_user_mail_database_hash_mod:
-        type: HASH_MOD
+        type: CLASS_BASED
         props:
-          sharding-count: 2
+          sharding-count: 32
+          table-sharding-count: 16
+          strategy: standard
+          algorithmClassName: com.java12306.framework.starter.database.algorithm.sharding.CustomDbHashModShardingAlgorithm
       t_user_phone_database_hash_mod:
-        type: HASH_MOD
+        type: CLASS_BASED
         props:
-          sharding-count: 2
-      t_user_deletion_database_hash_mod:
-        type: HASH_MOD
-        props:
-          sharding-count: 2
-      t_user_reuse_database_hash_mod:
-        type: HASH_MOD
-        props:
-          sharding-count: 2
-      # ========== 分表算法：对分片键哈希后取模 16 确定落入哪张表 ==========
-      user_table_hash_mod:
-        type: HASH_MOD
-        props:
-          sharding-count: 16
+          sharding-count: 32
+          table-sharding-count: 16
+          strategy: standard
+          algorithmClassName: com.java12306.framework.starter.database.algorithm.sharding.CustomDbHashModShardingAlgorithm
       passenger_table_hash_mod:
         type: HASH_MOD
         props:
-          sharding-count: 16
+          sharding-count: 32
       t_user_mail_table_hash_mod:
         type: HASH_MOD
         props:
-          sharding-count: 16
+          sharding-count: 32
       t_user_phone_table_hash_mod:
         type: HASH_MOD
         props:
-          sharding-count: 16
-      t_user_deletion_table_hash_mod:
+          sharding-count: 32
+      user_table_hash_mod:
         type: HASH_MOD
         props:
-          sharding-count: 16
-      t_user_reuse_table_hash_mod:
-        type: HASH_MOD
-        props:
-          sharding-count: 16
-
-  # ---------- 数据加密规则 ----------
-  # 对敏感字段使用 AES 加密存储，查询时自动解密
+          sharding-count: 32
   - !ENCRYPT
     tables:
       t_user:
         columns:
-          # 身份证号加密
           id_card:
             cipherColumn: id_card
             encryptorName: common_encryptor
-          # 手机号加密
           phone:
             cipherColumn: phone
             encryptorName: common_encryptor
-          # 邮箱加密
           mail:
             cipherColumn: mail
             encryptorName: common_encryptor
-          # 地址加密
           address:
             cipherColumn: address
             encryptorName: common_encryptor
@@ -169,17 +125,11 @@ rules:
           phone:
             cipherColumn: phone
             encryptorName: common_encryptor
-        # 允许使用加密列进行查询
         queryWithCipherColumn: true
-    # 加密器：AES 对称加密
     encryptors:
       common_encryptor:
         type: AES
         props:
-          # AES 密钥（生产环境应使用更安全的密钥管理方案）
           aes-key-value: d6oadClrrb9A3GWo
-
-# ==================== 全局属性 ====================
 props:
-  # 是否打印 SQL（开发调试用，生产环境建议关闭）
   sql-show: true

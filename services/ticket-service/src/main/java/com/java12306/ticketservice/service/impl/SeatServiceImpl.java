@@ -53,6 +53,7 @@ public class SeatServiceImpl extends ServiceImpl<SeatMapper, SeatDO> implements 
     private final TrainStationService trainStationService;
     private final DistributedCache distributedCache;
 
+    // 查询指定车次、车厢、座位类型的可用座位号列表
     @Override
     public List<String> listAvailableSeat(String trainId, String carriageNumber, Integer seatType, String departure, String arrival) {
         LambdaQueryWrapper<SeatDO> queryWrapper = Wrappers.lambdaQuery(SeatDO.class)
@@ -67,6 +68,7 @@ public class SeatServiceImpl extends ServiceImpl<SeatMapper, SeatDO> implements 
         return seatDOList.stream().map(SeatDO::getSeatNumber).collect(Collectors.toList());
     }
 
+    // 查询列车各车厢剩余票数，优先从Redis缓存获取，缓存未命中则查DB
     @Override
     public List<Integer> listSeatRemainingTicket(String trainId, String departure, String arrival, List<String> trainCarriageList) {
         String keySuffix = StrUtil.join("_", trainId, departure, arrival);
@@ -86,6 +88,7 @@ public class SeatServiceImpl extends ServiceImpl<SeatMapper, SeatDO> implements 
         return seatMapper.listSeatRemainingTicket(seatDO, trainCarriageList);
     }
 
+    // 查询指定车次和座位类型的可用车厢号列表
     @Override
     public List<String> listUsableCarriageNumber(String trainId, Integer carriageType, String departure, String arrival) {
         LambdaQueryWrapper<SeatDO> queryWrapper = Wrappers.lambdaQuery(SeatDO.class)
@@ -100,11 +103,13 @@ public class SeatServiceImpl extends ServiceImpl<SeatMapper, SeatDO> implements 
         return seatDOList.stream().map(SeatDO::getCarriageNumber).collect(Collectors.toList());
     }
 
+    // 查询各座位类型的余票数量
     @Override
     public List<SeatTypeCountDTO> listSeatTypeCount(Long trainId, String startStation, String endStation, List<Integer> seatTypes) {
         return seatMapper.listSeatTypeCount(trainId, startStation, endStation, seatTypes);
     }
 
+    // 锁定座位，购票时将途经各站点的座位标记为锁定状态
     @Override
     public void lockSeat(String trainId, String departure, String arrival, List<TrainPurchaseTicketRespDTO> trainPurchaseTicketRespList) {
         List<RouteDTO> routeList = trainStationService.listTakeoutTrainStationRoute(trainId, departure, arrival);
@@ -122,6 +127,7 @@ public class SeatServiceImpl extends ServiceImpl<SeatMapper, SeatDO> implements 
         }));
     }
 
+    // 解锁座位，取消订单或退款时将途经各站点的座位恢复为可用状态
     @Override
     public void unlock(String trainId, String departure, String arrival, List<TrainPurchaseTicketRespDTO> trainPurchaseTicketResults) {
         List<RouteDTO> routeList = trainStationService.listTakeoutTrainStationRoute(trainId, departure, arrival);

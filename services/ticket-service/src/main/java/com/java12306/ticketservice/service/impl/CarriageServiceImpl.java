@@ -50,6 +50,7 @@ public class CarriageServiceImpl implements CarriageService {
     private final CarriageMapper carriageMapper;
     private final RedissonClient redissonClient;
 
+    // 查询指定车次和座位类型的车厢号列表，缓存优先，支持缓存穿透保护
     @Override
     public List<String> listCarriageNumber(String trainId, Integer carriageType) {
         final String key = TRAIN_CARRIAGE + trainId;
@@ -67,16 +68,19 @@ public class CarriageServiceImpl implements CarriageService {
                 });
     }
 
+    // 获取Redis Hash操作对象
     private HashOperations<String, Object, Object> getHashOperations() {
         StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
         return stringRedisTemplate.opsForHash();
     }
 
+    // 从Redis缓存中获取指定车型的车厢号
     private String getCarriageNumber(final String key, Integer carriageType) {
         HashOperations<String, Object, Object> hashOperations = getHashOperations();
         return Optional.ofNullable(hashOperations.get(key, String.valueOf(carriageType))).map(Object::toString).orElse("");
     }
 
+    // 带分布式锁的缓存安全获取车厢号，防止缓存击穿
     private List<String> safeGetCarriageNumber(String trainId, final String key, Integer carriageType, CacheLoader<String> loader) {
         String result = getCarriageNumber(key, carriageType);
         if (!CacheUtil.isNullOrBlank(result)) {
@@ -96,6 +100,7 @@ public class CarriageServiceImpl implements CarriageService {
         return StrUtil.split(result, StrUtil.COMMA);
     }
 
+    // 从数据库加载车厢数据并写入Redis缓存
     private String loadAndSet(Integer carriageType, final String key, CacheLoader<String> loader) {
         String result = loader.load();
         if (CacheUtil.isNullOrBlank(result)) {

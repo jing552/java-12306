@@ -1,67 +1,104 @@
-# ==================== 数据源配置 ====================
-# 分库分表：2 个数据库，使用 HikariCP 连接池
 dataSources:
-  ds0:
+  ds_0:
     dataSourceClassName: com.zaxxer.hikari.HikariDataSource
     driverClassName: com.mysql.cj.jdbc.Driver
     jdbcUrl: jdbc:mysql://127.0.0.1:3306/12306_order_0?useUnicode=true&characterEncoding=UTF-8&rewriteBatchedStatements=true&allowMultiQueries=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: root
     password: 1234
-  ds1:
+
+  ds_1:
     dataSourceClassName: com.zaxxer.hikari.HikariDataSource
     driverClassName: com.mysql.cj.jdbc.Driver
     jdbcUrl: jdbc:mysql://127.0.0.1:3306/12306_order_1?useUnicode=true&characterEncoding=UTF-8&rewriteBatchedStatements=true&allowMultiQueries=true&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
     username: root
     password: 1234
 
-# ==================== 分片规则 ====================
 rules:
   - !SHARDING
     tables:
-      # 订单表：根据 user_id 或 order_sn 哈希取模分库分表
       t_order:
-        actualDataNodes: ds${0..1}.t_order_${0..15}
+        actualDataNodes: ds_${0..1}.t_order_${0..31}
         databaseStrategy:
-          standard:
-            shardingColumn: user_id
-            shardingAlgorithmName: order_database_hash_mod
+          complex:
+            shardingColumns: user_id,order_sn
+            shardingAlgorithmName: order_database_complex_mod
         tableStrategy:
-          standard:
-            shardingColumn: user_id
-            shardingAlgorithmName: order_table_hash_mod
-      # 订单明细表：根据 user_id 哈希取模分库分表
+          complex:
+            shardingColumns: user_id,order_sn
+            shardingAlgorithmName: order_table_complex_mod
       t_order_item:
-        actualDataNodes: ds${0..1}.t_order_item_${0..15}
+        actualDataNodes: ds_${0..1}.t_order_item_${0..31}
+        databaseStrategy:
+          complex:
+            shardingColumns: user_id,order_sn
+            shardingAlgorithmName: order_item_database_complex_mod
+        tableStrategy:
+          complex:
+            shardingColumns: user_id,order_sn
+            shardingAlgorithmName: order_item_table_complex_mod
+      t_order_item_passenger:
+        actualDataNodes: ds_${0..1}.t_order_item_passenger_${0..31}
         databaseStrategy:
           standard:
-            shardingColumn: user_id
-            shardingAlgorithmName: order_item_database_hash_mod
+            shardingColumn: id_card
+            shardingAlgorithmName: order_passenger_relation_database_mod
         tableStrategy:
           standard:
-            shardingColumn: user_id
-            shardingAlgorithmName: order_item_table_hash_mod
-    # 分片算法
+            shardingColumn: id_card
+            shardingAlgorithmName: order_passenger_relation_table_mod
     shardingAlgorithms:
-      # ========== 分库算法：对分片键哈希后取模 2 确定落入哪个库 ==========
-      order_database_hash_mod:
+      order_database_complex_mod:
+        type: CLASS_BASED
+        props:
+          algorithmClassName: com.java12306.orderservice.dao.algorithm.OrderCommonDataBaseComplexAlgorithm
+          sharding-count: 32
+          table-sharding-count: 16
+          strategy: complex
+      order_table_complex_mod:
+        type: CLASS_BASED
+        props:
+          algorithmClassName: com.java12306.orderservice.dao.algorithm.OrderCommonTableComplexAlgorithm
+          sharding-count: 32
+          strategy: complex
+      order_item_database_complex_mod:
+        type: CLASS_BASED
+        props:
+          algorithmClassName: com.java12306.orderservice.dao.algorithm.OrderCommonDataBaseComplexAlgorithm
+          sharding-count: 32
+          table-sharding-count: 16
+          strategy: complex
+      order_item_table_complex_mod:
+        type: CLASS_BASED
+        props:
+          algorithmClassName: com.java12306.orderservice.dao.algorithm.OrderCommonTableComplexAlgorithm
+          sharding-count: 32
+          strategy: complex
+      order_passenger_relation_database_mod:
+        type: CLASS_BASED
+        props:
+          sharding-count: 32
+          table-sharding-count: 16
+          strategy: standard
+          algorithmClassName: com.java12306.framework.starter.database.algorithm.sharding.CustomDbHashModShardingAlgorithm
+      order_passenger_relation_table_mod:
         type: HASH_MOD
         props:
-          sharding-count: 2
-      order_item_database_hash_mod:
-        type: HASH_MOD
+          sharding-count: 32
+  - !ENCRYPT
+    tables:
+      t_order_item:
+        columns:
+          id_card:
+            cipherColumn: id_card
+            encryptorName: common_encryptor
+          phone:
+            cipherColumn: phone
+            encryptorName: common_encryptor
+        queryWithCipherColumn: true
+    encryptors:
+      common_encryptor:
+        type: AES
         props:
-          sharding-count: 2
-      # ========== 分表算法：对分片键哈希后取模 16 确定落入哪张表 ==========
-      order_table_hash_mod:
-        type: HASH_MOD
-        props:
-          sharding-count: 16
-      order_item_table_hash_mod:
-        type: HASH_MOD
-        props:
-          sharding-count: 16
-
-# ==================== 全局属性 ====================
+          aes-key-value: d6oadClrrb9A3GWo
 props:
-  # 是否打印 SQL（开发调试用，生产环境建议关闭）
   sql-show: true

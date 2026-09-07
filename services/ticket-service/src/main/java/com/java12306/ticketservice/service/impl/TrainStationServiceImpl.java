@@ -41,6 +41,7 @@ public class TrainStationServiceImpl implements TrainStationService {
 
     private final TrainStationMapper trainStationMapper;
 
+    // 查询指定车次的所有站点信息
     @Override
     public List<TrainStationQueryRespDTO> listTrainStationQuery(String trainId) {
         LambdaQueryWrapper<TrainStationDO> queryWrapper = Wrappers.lambdaQuery(TrainStationDO.class)
@@ -49,6 +50,7 @@ public class TrainStationServiceImpl implements TrainStationService {
         return BeanUtil.convert(trainStationDOList, TrainStationQueryRespDTO.class);
     }
 
+    // 计算列车从出发站到到达站经过的站点路由（含起止站）
     @Override
     public List<RouteDTO> listTrainStationRoute(String trainId, String departure, String arrival) {
         LambdaQueryWrapper<TrainStationDO> queryWrapper = Wrappers.lambdaQuery(TrainStationDO.class)
@@ -59,6 +61,7 @@ public class TrainStationServiceImpl implements TrainStationService {
         return StationCalculateUtil.throughStation(trainStationAllList, departure, arrival);
     }
 
+    // 计算列车从出发站到到达站之间的站点路由（不含起止站，用于座位锁定/解锁）
     @Override
     public List<RouteDTO> listTakeoutTrainStationRoute(String trainId, String departure, String arrival) {
         LambdaQueryWrapper<TrainStationDO> queryWrapper = Wrappers.lambdaQuery(TrainStationDO.class)

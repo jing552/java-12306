@@ -15,13 +15,13 @@
  * limitations under the License.
  */
 
-package com.java12306;
+package com.java12306.orderservice;
 
 /**
  * Hello world!
  *
  */
-public class payServiceApplication
+public class orderServiceApplication
 {
     public static void main( String[] args )
     {

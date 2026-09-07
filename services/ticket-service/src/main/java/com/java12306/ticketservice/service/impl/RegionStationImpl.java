@@ -62,6 +62,7 @@ public class RegionStationImpl implements RegionStationService {
     private final DistributedCache distributedCache;
     private final RedissonClient redissonClient;
 
+    // 按地区/拼音查询车站列表，支持按名称模糊查询、热门车站和字母分组查询
     @Override
     public List<RegionStationQueryRespDTO> listRegionStation(RegionStationQueryReqDTO requestParam) {
         String key;
@@ -106,6 +107,7 @@ public class RegionStationImpl implements RegionStationService {
         );
     }
 
+    // 查询全部车站列表并缓存
     @Override
     public List<StationQueryRespDTO> listAllStation() {
         return distributedCache.safeGet(
@@ -117,6 +119,7 @@ public class RegionStationImpl implements RegionStationService {
         );
     }
 
+    // 带分布式锁的缓存安全获取，防止缓存击穿
     private  List<RegionStationQueryRespDTO> safeGetRegionStation(final String key, CacheLoader<String> loader, String param) {
         List<RegionStationQueryRespDTO> result;
         if (CollUtil.isNotEmpty(result = JSON.parseArray(distributedCache.get(key, String.class), RegionStationQueryRespDTO.class))) {
@@ -137,6 +140,7 @@ public class RegionStationImpl implements RegionStationService {
         return result;
     }
 
+    // 从数据库加载数据并写入Redis缓存
     private List<RegionStationQueryRespDTO> loadAndSet(final String key, CacheLoader<String> loader) {
         String result = loader.load();
         if (CacheUtil.isNullOrBlank(result)) {

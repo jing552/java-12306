@@ -161,6 +161,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
     @Value("${framework.cache.redis.prefix:}")
     private String cacheRedisPrefix;
 
+    // V1版本车票分页查询，通过Hash逐条存储和读取列车信息，性能较差
     @Override
     public TicketPageQueryRespDTO pageListTicketQueryV1(TicketPageQueryReqDTO requestParam) {
         // 责任链模式 验证城市名称是否存在、不存在加载缓存以及出发日期不能小于当前日期等等
@@ -282,6 +283,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                 .build();
     }
 
+    // V2版本车票分页查询，使用Pipeline批量获取价格和余票数据，性能较V1提升300%+
     @Override
     public TicketPageQueryRespDTO pageListTicketQueryV2(TicketPageQueryReqDTO requestParam) {
         // 责任链模式 验证城市名称是否存在、不存在加载缓存以及出发日期不能小于当前日期等等
@@ -348,6 +350,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                 .build();
     }
 
+    // V1版本购票，使用全局分布式锁保证并发安全，存在锁粒度过大问题
     @ILog
     @Idempotent(
             uniqueKeyPrefix = "index12306-ticket:lock_purchase-tickets:",
@@ -381,6 +384,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
             .expireAfterWrite(10, TimeUnit.MINUTES)
             .build();
 
+    // V2版本购票，令牌桶预检+本地锁+按座位类型分布式锁组合方案，性能更优
     @ILog
     @Idempotent(
             uniqueKeyPrefix = "index12306-ticket:lock_purchase-tickets:",
@@ -449,6 +453,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         }
     }
 
+    // 执行购票核心逻辑：选座、创建车票记录、远程调用订单服务创建订单
     @Override
     @Transactional(rollbackFor = Throwable.class)
     public TicketPurchaseRespDTO executePurchaseTickets(PurchaseTicketReqDTO requestParam) {
@@ -531,11 +536,13 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         return new TicketPurchaseRespDTO(ticketOrderResult.getData(), ticketOrderDetailResults);
     }
 
+    // 根据订单号查询支付信息
     @Override
     public PayInfoRespDTO getPayInfo(String orderSn) {
         return payRemoteService.getPayInfo(orderSn).getData();
     }
 
+    // 取消订单，回滚座位状态和Redis余票缓存，并归还令牌桶额度
     @ILog
     @Override
     public void cancelTicketOrder(CancelTicketOrderReqDTO requestParam) {
@@ -573,6 +580,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         }
     }
 
+    // 车票退票，支持部分退票和全额退票，远程调用支付服务执行退款
     @Override
     public RefundTicketRespDTO commonTicketRefund(RefundTicketReqDTO requestParam) {
         // 责任链模式，验证 1：参数必填
@@ -615,14 +623,17 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         return null; // 暂时返回空实体
     }
 
+    // 构建出发站筛选列表
     private List<String> buildDepartureStationList(List<TicketListDTO> seatResults) {
         return seatResults.stream().map(TicketListDTO::getDeparture).distinct().collect(Collectors.toList());
     }
 
+    // 构建到达站筛选列表
     private List<String> buildArrivalStationList(List<TicketListDTO> seatResults) {
         return seatResults.stream().map(TicketListDTO::getArrival).distinct().collect(Collectors.toList());
     }
 
+    // 构建座位类型筛选列表
     private List<Integer> buildSeatClassList(List<TicketListDTO> seatResults) {
         Set<Integer> resultSeatClassList = new HashSet<>();
         for (TicketListDTO each : seatResults) {
@@ -633,6 +644,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         return resultSeatClassList.stream().toList();
     }
 
+    // 构建列车品牌筛选列表
     private List<Integer> buildTrainBrandList(List<TicketListDTO> seatResults) {
         Set<Integer> trainBrandSet = new HashSet<>();
         for (TicketListDTO each : seatResults) {
@@ -645,6 +657,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
 
     private final ScheduledExecutorService tokenIsNullRefreshExecutor = Executors.newScheduledThreadPool(1);
 
+    // 令牌桶为空时异步刷新令牌，检查数据库实际余票后决定是否删除令牌桶
     private void tokenIsNullRefreshToken(PurchaseTicketReqDTO requestParam, TokenResultDTO tokenResult) {
         RLock lock = redissonClient.getLock(String.format(LOCK_TOKEN_BUCKET_ISNULL, requestParam.getTrainId()));
         if (!lock.tryLock()) {
@@ -675,6 +688,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         }, 10, TimeUnit.SECONDS);
     }
 
+    // 项目启动后初始化ticketService代理对象，解决自调用无法触发AOP的问题
     @Override
     public void run(String... args) throws Exception {
         ticketService = ApplicationContextHolder.getBean(TicketService.class);
