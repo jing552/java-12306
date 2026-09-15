@@ -1,39 +1,35 @@
 -- 通过 Redis 自增获取雪花算法 WorkId 和 DataCenterId
 -- 返回值: {workId, dataCenterId}
-local key = "snowflake_work_id"
-local id = redis.call('INCR', key)
-local workId = id % 32
-local dataCenterId = math.floor(id / 32) % 32
-return {workId, dataCenterId}local hashKey = 'snowflake_work_id_key'
-                             local dataCenterIdKey = 'dataCenterId'
-                             local workIdKey = 'workId'
+local hashKey = 'snowflake_work_id_key'
+local dataCenterIdKey = 'dataCenterId'
+local workIdKey = 'workId'
 
-                             if (redis.call('exists', hashKey) == 0) then
-                                 redis.call('hincrby', hashKey, dataCenterIdKey, 0)
-                                 redis.call('hincrby', hashKey, workIdKey, 0)
-                                 return { 0, 0 }
-                             end
+if (redis.call('exists', hashKey) == 0) then
+    redis.call('hincrby', hashKey, dataCenterIdKey, 0)
+    redis.call('hincrby', hashKey, workIdKey, 0)
+    return { 0, 0 }
+end
 
-                             local dataCenterId = tonumber(redis.call('hget', hashKey, dataCenterIdKey))
-                             local workId = tonumber(redis.call('hget', hashKey, workIdKey))
+local dataCenterId = tonumber(redis.call('hget', hashKey, dataCenterIdKey))
+local workId = tonumber(redis.call('hget', hashKey, workIdKey))
 
-                             local max = 31
-                             local resultWorkId = 0
-                             local resultDataCenterId = 0
+local max = 31
+local resultWorkId = 0
+local resultDataCenterId = 0
 
-                             if (dataCenterId == max and workId == max) then
-                                 redis.call('hset', hashKey, dataCenterIdKey, '0')
-                                 redis.call('hset', hashKey, workIdKey, '0')
+if (dataCenterId == max and workId == max) then
+    redis.call('hset', hashKey, dataCenterIdKey, '0')
+    redis.call('hset', hashKey, workIdKey, '0')
 
-                             elseif (workId ~= max) then
-                                 resultWorkId = redis.call('hincrby', hashKey, workIdKey, 1)
-                                 resultDataCenterId = dataCenterId
+elseif (workId ~= max) then
+    resultWorkId = redis.call('hincrby', hashKey, workIdKey, 1)
+    resultDataCenterId = dataCenterId
 
-                             elseif (dataCenterId ~= max) then
-                                 resultWorkId = 0
-                                 resultDataCenterId = redis.call('hincrby', hashKey, dataCenterIdKey, 1)
-                                 redis.call('hset', hashKey, workIdKey, '0')
+elseif (dataCenterId ~= max) then
+    resultWorkId = 0
+    resultDataCenterId = redis.call('hincrby', hashKey, dataCenterIdKey, 1)
+    redis.call('hset', hashKey, workIdKey, '0')
 
-                             end
+end
 
-                             return { resultWorkId, resultDataCenterId }
+return { resultWorkId, resultDataCenterId }

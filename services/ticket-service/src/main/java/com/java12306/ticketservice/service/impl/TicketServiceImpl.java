@@ -156,8 +156,10 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
     private final TicketAvailabilityTokenBucket ticketAvailabilityTokenBucket;
     private TicketService ticketService;
 
+    // 余票缓存更新方式，如 binlog（监听数据库变更）或 cron（定时任务），不配置默认空字符串
     @Value("${ticket.availability.cache-update.type:}")
     private String ticketAvailabilityCacheUpdateType;
+    // Redis 缓存 Key 的统一前缀，如 "java12306:"，便于区分不同项目的缓存
     @Value("${framework.cache.redis.prefix:}")
     private String cacheRedisPrefix;
 
@@ -166,10 +168,13 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
     public TicketPageQueryRespDTO pageListTicketQueryV1(TicketPageQueryReqDTO requestParam) {
         // 责任链模式 验证城市名称是否存在、不存在加载缓存以及出发日期不能小于当前日期等等
         ticketPageQueryAbstractChainContext.handler(TicketChainMarkEnum.TRAIN_QUERY_FILTER.name(), requestParam);
+        // 获取 Redis 模板实例，用于后续所有缓存读写操作
         StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
         // v1 版本存在严重的性能深渊问题，v2 版本完美的解决了该问题。通过 Jmeter 压测聚合报告得知，性能提升在 300% - 500%+
         List<Object> stationDetails = stringRedisTemplate.opsForHash()
+                // 批量获取出发站和到达站的区域信息
                 .multiGet(REGION_TRAIN_STATION_MAPPING, Lists.newArrayList(requestParam.getFromStation(), requestParam.getToStation()));
+        // 如果出发站或到达站的区域信息为空，则需要获取并缓存
         long count = stationDetails.stream().filter(Objects::isNull).count();
         if (count > 0) {
             RLock lock = redissonClient.getLock(LOCK_REGION_TRAIN_STATION_MAPPING);
@@ -179,6 +184,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                         .multiGet(REGION_TRAIN_STATION_MAPPING, Lists.newArrayList(requestParam.getFromStation(), requestParam.getToStation()));
                 count = stationDetails.stream().filter(Objects::isNull).count();
                 if (count > 0) {
+                    // 获取所有车站信息并缓存
                     List<StationDO> stationDOList = stationMapper.selectList(Wrappers.emptyWrapper());
                     Map<String, String> regionTrainStationMap = new HashMap<>();
                     stationDOList.forEach(each -> regionTrainStationMap.put(each.getCode(), each.getRegionName()));
@@ -192,6 +198,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
             }
         }
         List<TicketListDTO> seatResults = new ArrayList<>();
+        // 构建缓存                                          模板字符串 两个%s由后面的起点站和终点站补齐
         String buildRegionTrainStationHashKey = String.format(REGION_TRAIN_STATION, stationDetails.get(0), stationDetails.get(1));
         Map<Object, Object> regionTrainStationAllMap = stringRedisTemplate.opsForHash().entries(buildRegionTrainStationHashKey);
         if (MapUtil.isEmpty(regionTrainStationAllMap)) {
@@ -211,21 +218,35 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                                 () -> trainMapper.selectById(each.getTrainId()),
                                 ADVANCE_TICKET_DAY,
                                 TimeUnit.DAYS);
+                        // 构建结果对象
                         TicketListDTO result = new TicketListDTO();
+                        // 设置列车ID
                         result.setTrainId(String.valueOf(trainDO.getId()));
+                        // 设置列车编号
                         result.setTrainNumber(trainDO.getTrainNumber());
+                        // 设置出发时间
                         result.setDepartureTime(convertDateToLocalTime(each.getDepartureTime(), "HH:mm"));
+                        // 设置到达时间
                         result.setArrivalTime(convertDateToLocalTime(each.getArrivalTime(), "HH:mm"));
+                        // 设置历时
                         result.setDuration(DateUtil.calculateHourDifference(each.getDepartureTime(), each.getArrivalTime()));
+                        // 设置出发站
                         result.setDeparture(each.getDeparture());
+                        // 设置到达站
                         result.setArrival(each.getArrival());
+                        // 设置出发站标识
                         result.setDepartureFlag(each.getDepartureFlag());
+                        // 设置终点站标识
                         result.setArrivalFlag(each.getArrivalFlag());
+                        // 设置列车类型
                         result.setTrainType(trainDO.getTrainType());
+                        // 设置列车品牌类型
                         result.setTrainBrand(trainDO.getTrainBrand());
+                        // 一个车次可能有多个标签,在数据库中用逗号分隔,这里拆成列表存储
                         if (StrUtil.isNotBlank(trainDO.getTrainTag())) {
                             result.setTrainTags(StrUtil.split(trainDO.getTrainTag(), ","));
                         }
+                        // 计算出发站和到达站之间的天数, 最后一个参数表示是否只计算日期不计算具体时分秒
                         long betweenDay = cn.hutool.core.date.DateUtil.betweenDay(each.getDepartureTime(), each.getArrivalTime(), false);
                         result.setDaysArrived((int) betweenDay);
                         result.setSaleStatus(new Date().after(trainDO.getSaleTime()) ? 0 : 1);
@@ -239,11 +260,15 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                 lock.unlock();
             }
         }
+        // 如果 for 循环未执行（即走了缓存），则从缓存的 Hash 中反序列化所有列车结果
         seatResults = CollUtil.isEmpty(seatResults)
                 ? regionTrainStationAllMap.values().stream().map(each -> JSON.parseObject(each.toString(), TicketListDTO.class)).toList()
                 : seatResults;
+        // 按出发时间升序排列所有列车
         seatResults = seatResults.stream().sorted(new TimeStringComparator()).toList();
+        // 遍历每个列车，查询其在该区间的座位类型、价格以及余票数量
         for (TicketListDTO each : seatResults) {
+            // safeGet 优先从缓存获取列车站点价格，缓存未命中则查询数据库并回写缓存
             String trainStationPriceStr = distributedCache.safeGet(
                     String.format(TRAIN_STATION_PRICE, each.getTrainId(), each.getDeparture(), each.getArrival()),
                     String.class,
@@ -261,7 +286,9 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
             List<SeatClassDTO> seatClassList = new ArrayList<>();
             trainStationPriceDOList.forEach(item -> {
                 String seatType = String.valueOf(item.getSeatType());
+                // 构建 Redis Hash 的 key 后缀，用于唯一标识该列车在该区间的余票数量缓存
                 String keySuffix = StrUtil.join("_", each.getTrainId(), item.getDeparture(), item.getArrival());
+                // 从 Redis Hash 中获取该座位类型的余票数量，缓存未命中则通过 seatMarginCacheLoader 加载
                 Object quantityObj = stringRedisTemplate.opsForHash().get(TRAIN_STATION_REMAINING_TICKET + keySuffix, seatType);
                 int quantity = Optional.ofNullable(quantityObj)
                         .map(Object::toString)
@@ -270,10 +297,12 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                             Map<String, String> seatMarginMap = seatMarginCacheLoader.load(String.valueOf(each.getTrainId()), seatType, item.getDeparture(), item.getArrival());
                             return Optional.ofNullable(seatMarginMap.get(String.valueOf(item.getSeatType()))).map(Integer::parseInt).orElse(0);
                         });
+                // 价格以"分"为单位存储在数据库中，除以100转换为"元"，保留1位小数
                 seatClassList.add(new SeatClassDTO(item.getSeatType(), quantity, new BigDecimal(item.getPrice()).divide(new BigDecimal("100"), 1, RoundingMode.HALF_UP), false));
             });
             each.setSeatClassList(seatClassList);
         }
+        // 构建最终返回结果，除列车列表外，还包含用于前端筛选面板的出发站、到达站、列车品牌、座位类型等聚合数据
         return TicketPageQueryRespDTO.builder()
                 .trainList(seatResults)
                 .departureStationList(buildDepartureStationList(seatResults))
@@ -290,42 +319,54 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         ticketPageQueryAbstractChainContext.handler(TicketChainMarkEnum.TRAIN_QUERY_FILTER.name(), requestParam);
         StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
         // v2 版本更符合企业级高并发真实场景解决方案，完美解决了 v1 版本性能深渊问题。通过 Jmeter 压测聚合报告得知，性能提升在 300% - 500%+
-        // 其实还能有 v3 版本，性能估计在原基础上还能进一步提升一倍。不过 v3 版本太过于复杂，不易读且不易扩展，就不写具体的代码了。面试中 v2 版本已经够和面试官吹的了
+        // 获取出发站和到达站的区域名称
         List<Object> stationDetails = stringRedisTemplate.opsForHash()
                 .multiGet(REGION_TRAIN_STATION_MAPPING, Lists.newArrayList(requestParam.getFromStation(), requestParam.getToStation()));
+        // 构建区域间列车关系的缓存 key，如 "北京_上海"
         String buildRegionTrainStationHashKey = String.format(REGION_TRAIN_STATION, stationDetails.get(0), stationDetails.get(1));
         Map<Object, Object> regionTrainStationAllMap = stringRedisTemplate.opsForHash().entries(buildRegionTrainStationHashKey);
+        // 从缓存中反序列化所有列车结果，并按出发时间排序
         List<TicketListDTO> seatResults = regionTrainStationAllMap.values().stream()
                 .map(each -> JSON.parseObject(each.toString(), TicketListDTO.class))
                 .sorted(new TimeStringComparator())
                 .toList();
+        // 构建所有列车价格缓存的 key 列表，为 Pipeline 批量查询做准备
         List<String> trainStationPriceKeys = seatResults.stream()
                 .map(each -> String.format(cacheRedisPrefix + TRAIN_STATION_PRICE, each.getTrainId(), each.getDeparture(), each.getArrival()))
                 .toList();
+        // V2核心优化：使用 Redis Pipeline 批量查询所有列车的价格数据，一次网络往返完成所有 GET 操作
         List<Object> trainStationPriceObjs = stringRedisTemplate.executePipelined((RedisCallback<String>) connection -> {
             trainStationPriceKeys.forEach(each -> connection.stringCommands().get(each.getBytes()));
             return null;
         });
+        // 存放所有列车×所有座位类型的价格记录
         List<TrainStationPriceDO> trainStationPriceDOList = new ArrayList<>();
+        // 存放所有列车×所有座位类型对应的余票缓存 key
         List<String> trainStationRemainingKeyList = new ArrayList<>();
         for (Object each : trainStationPriceObjs) {
             List<TrainStationPriceDO> trainStationPriceList = JSON.parseArray(each.toString(), TrainStationPriceDO.class);
             trainStationPriceDOList.addAll(trainStationPriceList);
             for (TrainStationPriceDO item : trainStationPriceList) {
+                // 为每条价格记录构建对应的余票缓存 key，格式如 "trainId_departure_arrival"
                 String trainStationRemainingKey = cacheRedisPrefix + TRAIN_STATION_REMAINING_TICKET + StrUtil.join("_", item.getTrainId(), item.getDeparture(), item.getArrival());
                 trainStationRemainingKeyList.add(trainStationRemainingKey);
             }
         }
+        // V2核心优化：使用 Redis Pipeline 批量查询余票数量，通过 hGet 从 Hash 中获取各座位类型余票
         List<Object> trainStationRemainingObjs = stringRedisTemplate.executePipelined((RedisCallback<String>) connection -> {
             for (int i = 0; i < trainStationRemainingKeyList.size(); i++) {
                 connection.hashCommands().hGet(trainStationRemainingKeyList.get(i).getBytes(), trainStationPriceDOList.get(i).getSeatType().toString().getBytes());
             }
             return null;
         });
+        // 将 Pipeline 批量查询的结果按列车逐一消费，每个列车截取对应数量的座位类型数据
         for (TicketListDTO each : seatResults) {
+            // 根据列车类型（如高铁、动车）获取该列车支持的座位类型列表
             List<Integer> seatTypesByCode = VehicleTypeEnum.findSeatTypesByCode(each.getTrainType());
+            // 从批量结果中截取当前列车对应的余票数据和价格数据
             List<Object> remainingTicket = new ArrayList<>(trainStationRemainingObjs.subList(0, seatTypesByCode.size()));
             List<TrainStationPriceDO> trainStationPriceDOSub = new ArrayList<>(trainStationPriceDOList.subList(0, seatTypesByCode.size()));
+            // 消费完后从全局列表中移除，下一个列车继续从头截取
             trainStationRemainingObjs.subList(0, seatTypesByCode.size()).clear();
             trainStationPriceDOList.subList(0, seatTypesByCode.size()).clear();
             List<SeatClassDTO> seatClassList = new ArrayList<>();
@@ -341,6 +382,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
             }
             each.setSeatClassList(seatClassList);
         }
+        // 构建最终返回结果，包含列车列表及前端筛选面板所需的聚合数据
         return TicketPageQueryRespDTO.builder()
                 .trainList(seatResults)
                 .departureStationList(buildDepartureStationList(seatResults))

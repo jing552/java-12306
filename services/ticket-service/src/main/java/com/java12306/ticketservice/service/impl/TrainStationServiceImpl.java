@@ -61,7 +61,7 @@ public class TrainStationServiceImpl implements TrainStationService {
         return StationCalculateUtil.throughStation(trainStationAllList, departure, arrival);
     }
 
-    // 计算列车从出发站到到达站之间的站点路由（不含起止站，用于座位锁定/解锁）
+    // 计算与出发站到到达站区间有重叠的所有站点路由（用于座位锁定/解锁，包含起止站）
     @Override
     public List<RouteDTO> listTakeoutTrainStationRoute(String trainId, String departure, String arrival) {
         LambdaQueryWrapper<TrainStationDO> queryWrapper = Wrappers.lambdaQuery(TrainStationDO.class)

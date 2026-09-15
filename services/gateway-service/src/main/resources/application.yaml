@@ -9,11 +9,10 @@ spring:
   cloud:
     nacos:
       discovery:
-        server-addr: ${NACOS_ADDR:120.55.185.140:8848}
-      # Nacos 登录用户名
-      username: ${NACOS_USERNAME:nacos}
-      # Nacos 登录密码
-      password: ${NACOS_PASSWORD:nacos}
+        server-addr: ${NACOS_ADDR:47.113.223.120:8848}
+        # Nacos 2.x gRPC 端口配置，解决外网连接问题
+        grpc:
+          port: 9848
 
 management:
   endpoints:

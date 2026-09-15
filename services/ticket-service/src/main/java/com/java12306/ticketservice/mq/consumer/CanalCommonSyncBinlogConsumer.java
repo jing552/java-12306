@@ -36,7 +36,15 @@ import org.springframework.stereotype.Component;
 import java.util.Objects;
 
 /**
- * 列车车票余量缓存更新消费端
+ * 列车车票余量缓存更新消费端（Canal binlog 同步模式）
+ * <p>
+ * 工作流程：
+ * <ol>
+ *   <li>Canal 监听 MySQL t_seat 等表的 UPDATE 操作</li>
+ *   <li>将 binlog 变更事件发送到 RocketMQ</li>
+ *   <li>此消费者根据表名路由到对应的策略处理器，同步更新 Redis 缓存</li>
+ * </ol>
+ * 注意：此消费者仅在 {@code ticket.availability.cache-update.type=binlog} 时生效
  */
 @Slf4j
 @Component
@@ -47,13 +55,34 @@ import java.util.Objects;
 )
 public class CanalCommonSyncBinlogConsumer implements RocketMQListener<CanalBinlogEvent> {
 
+    /**
+     * 策略选择器：根据表名自动路由到对应的 binlog 事件处理器
+     */
     private final AbstractStrategyChoose abstractStrategyChoose;
 
+    /**
+     * 缓存更新类型：binlog（Canal 同步）或空（手动扣减）
+     */
     @Value("${ticket.availability.cache-update.type:}")
     private String ticketAvailabilityCacheUpdateType;
 
+    /**
+     * 处理 Canal binlog 变更事件
+     * <p>
+     * 过滤条件（以下任一不满足则直接跳过）：
+     * <ul>
+     *   <li>非 DDL 语句（只处理 DML）</li>
+     *   <li>old 数据非空（必须有变更前数据，用于定位缓存）</li>
+     *   <li>操作类型为 UPDATE（新增和删除与此无关）</li>
+     *   <li>配置开启 binlog 同步模式</li>
+     * </ul>
+     * 幂等保护：通过 SpEL 表达式生成唯一 key（消息ID + hashCode），
+     * 2小时内重复消费直接跳过，防止 RocketMQ 重试导致重复更新
+     *
+     * @param message Canal binlog 变更事件
+     */
     @Idempotent(
-            uniqueKeyPrefix = "index12306-ticket:binlog_sync:",
+            uniqueKeyPrefix = "java12306-ticket:binlog_sync:",
             key = "#message.getId()+'_'+#message.hashCode()",
             type = IdempotentTypeEnum.SPEL,
             scene = IdempotentSceneEnum.MQ,
@@ -61,12 +90,15 @@ public class CanalCommonSyncBinlogConsumer implements RocketMQListener<CanalBinl
     )
     @Override
     public void onMessage(CanalBinlogEvent message) {
+        // 过滤：DDL语句、无old数据、非UPDATE操作、非binlog模式 → 全部跳过
         if (message.getIsDdl()
                 || CollUtil.isEmpty(message.getOld())
                 || !Objects.equals("UPDATE", message.getType())
                 || !StrUtil.equals(ticketAvailabilityCacheUpdateType, "binlog")) {
             return;
         }
+        // 策略分发：根据变更的表名路由到对应的 Handle*Handler 处理
+        // 例如 t_seat 表 → TicketAvailabilityCacheUpdateHandler
         abstractStrategyChoose.chooseAndExecute(
                 message.getTable(),
                 message,

@@ -74,7 +74,7 @@ public class DelayCloseOrderConsumer implements RocketMQListener<MessageWrapper<
     private String ticketAvailabilityCacheUpdateType;
 
     @Idempotent(
-            uniqueKeyPrefix = "index12306-ticket:delay_close_order:",
+            uniqueKeyPrefix = "java12306-ticket:delay_close_order:",
             key = "#delayCloseOrderEventMessageWrapper.getKeys()+'_'+#delayCloseOrderEventMessageWrapper.hashCode()",
             type = IdempotentTypeEnum.SPEL,
             scene = IdempotentSceneEnum.MQ,

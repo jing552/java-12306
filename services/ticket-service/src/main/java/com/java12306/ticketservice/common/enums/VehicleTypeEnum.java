@@ -72,23 +72,25 @@ public enum VehicleTypeEnum {
 
     /**
      * 根据编码查找名称
+     * 例如：传入 0 → 返回 "高铁"
      */
     public static String findNameByCode(Integer code) {
-        return Arrays.stream(VehicleTypeEnum.values())
-                .filter(each -> Objects.equals(each.getCode(), code))
-                .findFirst()
-                .map(VehicleTypeEnum::getName)
-                .orElse(null);
+        return Arrays.stream(VehicleTypeEnum.values())              // 遍历所有交通工具枚举值
+                .filter(each -> Objects.equals(each.getCode(), code)) // 按编码匹配（如 code=0 匹配到 HIGH_SPEED_RAIN）
+                .findFirst()                                         // 取第一个匹配项
+                .map(VehicleTypeEnum::getName)                       // 提取该交通工具的中文名称
+                .orElse(null);                                       // 未匹配到则返回 null
     }
 
     /**
      * 根据编码查找座位类型集合
+     * 例如：传入 0（高铁）→ 返回 [商务座, 一等座, 二等座] 的编码列表
      */
     public static List<Integer> findSeatTypesByCode(Integer code) {
-        return Arrays.stream(VehicleTypeEnum.values())
-                .filter(each -> Objects.equals(each.getCode(), code))
-                .findFirst()
-                .map(VehicleTypeEnum::getSeatTypes)
-                .orElse(null);
+        return Arrays.stream(VehicleTypeEnum.values())              // 遍历所有交通工具枚举值
+                .filter(each -> Objects.equals(each.getCode(), code)) // 按编码匹配（如 code=0 匹配到 HIGH_SPEED_RAIN）
+                .findFirst()                                         // 取第一个匹配项
+                .map(VehicleTypeEnum::getSeatTypes)                  // 提取该交通工具支持的座位类型列表
+                .orElse(null);                                       // 未匹配到则返回 null
     }
 }

@@ -16,16 +16,15 @@ spring:
   cloud:
     nacos:
       discovery:
-        server-addr: ${NACOS_ADDR:120.55.185.140:8848}
-      password: ${NACOS_PASSWORD:nacos}
-      username: ${NACOS_USERNAME:nacos}
+        server-addr: ${NACOS_ADDR:47.113.223.120:8848}
+
     sentinel:
       transport:
         dashboard: localhost:8686
         port: 8719
 
 rocketmq:
-  name-server: ${ROCKETMQ_ADDR:120.55.185.140:9876}
+  name-server: ${ROCKETMQ_ADDR:47.113.223.120:9876}
   producer:
     group: ${spring.application.name}
 

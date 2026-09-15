@@ -59,7 +59,7 @@ public class PayResultCallbackTicketConsumer implements RocketMQListener<Message
     private final SeatMapper seatMapper;
 
     @Idempotent(
-            uniqueKeyPrefix = "index12306-ticket:pay_result_callback:",
+            uniqueKeyPrefix = "java12306-ticket:pay_result_callback:",
             key = "#message.getKeys()+'_'+#message.hashCode()",
             type = IdempotentTypeEnum.SPEL,
             scene = IdempotentSceneEnum.MQ,

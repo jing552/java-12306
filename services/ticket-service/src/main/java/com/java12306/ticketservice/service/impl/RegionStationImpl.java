@@ -66,14 +66,17 @@ public class RegionStationImpl implements RegionStationService {
     @Override
     public List<RegionStationQueryRespDTO> listRegionStation(RegionStationQueryReqDTO requestParam) {
         String key;
+        // 模糊查询
         if (StrUtil.isNotBlank(requestParam.getName())) {
             key  = REGION_STATION  + requestParam.getName();
             return safeGetRegionStation(
                     key ,
+                    // 缓存加载器,
                     () -> {
                         LambdaQueryWrapper<StationDO> queryWrapper = Wrappers.lambdaQuery(StationDO.class)
                                 .likeRight(StationDO::getName, requestParam.getName())
                                 .or()
+                                // 拼音spell
                                 .likeRight(StationDO::getSpell, requestParam.getName());
                         List<StationDO> stationDOList = stationMapper.selectList(queryWrapper);
                         return JSON.toJSONString(BeanUtil.convert(stationDOList, RegionStationQueryRespDTO.class));
@@ -81,6 +84,7 @@ public class RegionStationImpl implements RegionStationService {
                     requestParam.getName()
             );
         }
+        // 按地区/拼音查询
         key  = REGION_STATION  + requestParam.getQueryType();
         LambdaQueryWrapper<RegionDO> queryWrapper = switch (requestParam.getQueryType()) {
             case 0 -> Wrappers.lambdaQuery(RegionDO.class)
@@ -122,14 +126,18 @@ public class RegionStationImpl implements RegionStationService {
     // 带分布式锁的缓存安全获取，防止缓存击穿
     private  List<RegionStationQueryRespDTO> safeGetRegionStation(final String key, CacheLoader<String> loader, String param) {
         List<RegionStationQueryRespDTO> result;
+        // 先从缓存中获取
         if (CollUtil.isNotEmpty(result = JSON.parseArray(distributedCache.get(key, String.class), RegionStationQueryRespDTO.class))) {
             return result;
         }
+        // 缓存中没有数据，尝试加锁加载
         String lockKey = String.format(LOCK_QUERY_REGION_STATION_LIST, param);
         RLock lock = redissonClient.getLock(lockKey);
         lock.lock();
+        // 加锁成功，从缓存中获取数据
         try {
             if (CollUtil.isEmpty(result = JSON.parseArray(distributedCache.get(key, String.class), RegionStationQueryRespDTO.class))) {
+                // 缓存中没有数据，从数据库加载数据并写入缓存
                 if (CollUtil.isEmpty(result = loadAndSet(key, loader))) {
                     return Collections.emptyList();
                 }

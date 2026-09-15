@@ -1,6 +1,10 @@
 
 server:
   port: 9002
+ticket:
+  availability:
+    cache-update:
+      type: binlog
 
 spring:
   application:
@@ -24,13 +28,12 @@ spring:
   cloud:
     nacos:
       discovery:
-        server-addr: ${NACOS_ADDR:120.55.185.140:8848}
+        server-addr: ${NACOS_ADDR:47.113.223.120:8848}
       config:
         server-addr: ${spring.cloud.nacos.discovery.server-addr}
         import-check:
           enabled: false
-      username: nacos
-      password: nacos
+
     sentinel:
       transport:
         dashboard: localhost:8686
