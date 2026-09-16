@@ -395,7 +395,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
     // V1版本购票，使用全局分布式锁保证并发安全，存在锁粒度过大问题
     @ILog
     @Idempotent(
-            uniqueKeyPrefix = "index12306-ticket:lock_purchase-tickets:",
+            uniqueKeyPrefix = "java12306-ticket:lock_purchase-tickets:",
             key = "T(com.java12306.framework.starter.bases.ApplicationContextHolder).getBean('environment').getProperty('unique-name', '')"
                     + "+'_'+"
                     + "T(com.java12306.framework.starter.user.core.UserContext).getUsername()",
@@ -417,19 +417,31 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
             lock.unlock();
         }
     }
-
+    // 本地锁缓存，避免锁粒度过大 先在本地缓存中获取锁，如果不存在再进行全局锁获取 本地锁微秒级,分布式锁毫秒级
     private final Cache<String, ReentrantLock> localLockMap = Caffeine.newBuilder()
             .expireAfterWrite(1, TimeUnit.DAYS)
             .build();
-
+    //令牌空时只触发一次刷新，避免请求风暴导致数据库压力过大
     private final Cache<String, Object> tokenTicketsRefreshMap = Caffeine.newBuilder()
             .expireAfterWrite(10, TimeUnit.MINUTES)
             .build();
 
+    /**
+     * V2 版本购票主流程
+     * <p>
+     * 相比V1版本的核心优化：
+     * <ol>
+     *   <li>令牌桶预检：快速挡掉无票请求，避免无效的锁竞争</li>
+     *   <li>本地锁 + 分布式锁 双层：JVM内先排队，减少Redis网络开销</li>
+     *   <li>按座位类型锁：商务座和一等座互不阻塞，提升并行度</li>
+     * </ol>
+     * <p>
+     * 完整流程：幂等校验 → 参数验证 → 令牌桶预检 → 获取锁 → 执行购票
+     */
     // V2版本购票，令牌桶预检+本地锁+按座位类型分布式锁组合方案，性能更优
     @ILog
     @Idempotent(
-            uniqueKeyPrefix = "index12306-ticket:lock_purchase-tickets:",
+            uniqueKeyPrefix = "java12306-ticket:lock_purchase-tickets:",
             key = "T(com.java12306.framework.starter.bases.ApplicationContextHolder).getBean('environment').getProperty('unique-name', '')"
                     + "+'_'+"
                     + "T(com.java12306.framework.starter.user.core.UserContext).getUsername()",
@@ -439,47 +451,58 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
     )
     @Override
     public TicketPurchaseRespDTO purchaseTicketsV2(PurchaseTicketReqDTO requestParam) {
-        // 责任链模式，验证 1：参数必填 2：参数正确性 3：乘客是否已买当前车次等...
+        // 第1步：责任链参数校验（参数非空→参数正确性→重复购票→库存校验）
         purchaseTicketAbstractChainContext.handler(TicketChainMarkEnum.TRAIN_PURCHASE_TICKET_FILTER.name(), requestParam);
+        // 第2步：令牌桶预检（Redis Lua原子操作，多区间检查+扣减）
         TokenResultDTO tokenResult = ticketAvailabilityTokenBucket.takeTokenFromBucket(requestParam);
         if (tokenResult.getTokenIsNull()) {
+            // 令牌不足：双重检查防重，只允许第一个请求触发令牌刷新
             Object ifPresentObj = tokenTicketsRefreshMap.getIfPresent(requestParam.getTrainId());
             if (ifPresentObj == null) {
                 synchronized (TicketService.class) {
                     if (tokenTicketsRefreshMap.getIfPresent(requestParam.getTrainId()) == null) {
                         ifPresentObj = new Object();
                         tokenTicketsRefreshMap.put(requestParam.getTrainId(), ifPresentObj);
+                        // 触发令牌桶重新从DB加载（可能是缓存与DB不一致）
                         tokenIsNullRefreshToken(requestParam, tokenResult);
                     }
                 }
             }
             throw new ServiceException("列车站点已无余票");
         }
-        // v1 版本购票存在 4 个较为严重的问题，v2 版本相比较 v1 版本更具有业务特点以及性能，整体提升较大
+        // 第3步：构建两级锁集合（按座位类型分组，不同类型互不阻塞）
+        // 例如：buyType=0(商务座)+1(一等座) → 两组独立的锁
         List<ReentrantLock> localLockList = new ArrayList<>();
         List<RLock> distributedLockList = new ArrayList<>();
         Map<Integer, List<PurchaseTicketPassengerDetailDTO>> seatTypeMap = requestParam.getPassengers().stream()
                 .collect(Collectors.groupingBy(PurchaseTicketPassengerDetailDTO::getSeatType));
         seatTypeMap.forEach((searType, count) -> {
+            // 锁key格式: java12306-ticket-service:lock_purchase-tickets:v2:{trainId}_{seatType}
             String lockKey = environment.resolvePlaceholders(String.format(LOCK_PURCHASE_TICKETS_V2, requestParam.getTrainId(), searType));
+            // 本地锁：Caffeine缓存，JVM内串行化同列车同座位类型的请求
             ReentrantLock localLock = localLockMap.getIfPresent(lockKey);
             if (localLock == null) {
+                // 双重检查：避免并发创建多个锁对象
                 synchronized (TicketService.class) {
                     if ((localLock = localLockMap.getIfPresent(lockKey)) == null) {
-                        localLock = new ReentrantLock(true);
+                        localLock = new ReentrantLock(true);  // 公平锁，FIFO排队
                         localLockMap.put(lockKey, localLock);
                     }
                 }
             }
             localLockList.add(localLock);
+            // 分布式锁：跨JVM串行化，最终并发保证
             RLock distributedLock = redissonClient.getFairLock(lockKey);
             distributedLockList.add(distributedLock);
         });
+        // 第4步：先加所有本地锁，再加所有分布式锁（避免死锁，顺序一致）
         try {
             localLockList.forEach(ReentrantLock::lock);
             distributedLockList.forEach(RLock::lock);
+            // 第5步：持锁执行购票核心逻辑（选座→创建记录→远程调用订单服务）
             return ticketService.executePurchaseTickets(requestParam);
         } finally {
+            // 释放锁（顺序相反，但ReentrantLock/Redisson内部保证正确性）
             localLockList.forEach(localLock -> {
                 try {
                     localLock.unlock();
@@ -495,19 +518,35 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         }
     }
 
+    /**
+     * 执行购票核心逻辑（V1 和 V2 公用，调用方已持有所需的锁）
+     *
+     * <p>完整流程：
+     * <ol>
+     *   <li>获取列车基础信息（含缓存）</li>
+     *   <li>策略模式选座（根据列车类型路由到对应的 Handler）</li>
+     *   <li>本地写 t_ticket 表（座位锁定标记）</li>
+     *   <li>构建订单请求 → Feign 远程调用订单服务创建订单</li>
+     * </ol>
+     *
+     * <p>事务回滚说明：远程调用失败抛出异常 → saveBatch 回滚 → 令牌桶由 purchaseTicketsV2 外层回滚
+     */
     // 执行购票核心逻辑：选座、创建车票记录、远程调用订单服务创建订单
     @Override
     @Transactional(rollbackFor = Throwable.class)
     public TicketPurchaseRespDTO executePurchaseTickets(PurchaseTicketReqDTO requestParam) {
         List<TicketOrderDetailRespDTO> ticketOrderDetailResults = new ArrayList<>();
         String trainId = requestParam.getTrainId();
+        // 1. 获取列车基础信息（缓存优先，未命中则查DB并写入缓存）
         TrainDO trainDO = distributedCache.safeGet(
                 TRAIN_INFO + trainId,
                 TrainDO.class,
                 () -> trainMapper.selectById(trainId),
                 ADVANCE_TICKET_DAY,
                 TimeUnit.DAYS);
+        // 2. 策略模式选座：根据列车类型（高铁/动车/普速）路由到对应的 Handler 执行选座算法
         List<TrainPurchaseTicketRespDTO> trainPurchaseTicketResults = trainSeatTypeSelector.select(trainDO.getTrainType(), requestParam);
+        // 3. 本地持久化：向 t_ticket 表批量写入车票记录，座位状态标记为 UNPAID（锁定座位）
         List<TicketDO> ticketDOList = trainPurchaseTicketResults.stream()
                 .map(each -> TicketDO.builder()
                         .username(UserContext.getUsername())
@@ -521,8 +560,10 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         saveBatch(ticketDOList);
         Result<String> ticketOrderResult;
         try {
+            // 4. 构建订单创建请求：遍历选座结果，拆分为订单项（RPC DTO）和响应项（返回 DTO）
             List<TicketOrderItemCreateRemoteReqDTO> orderItemCreateRemoteReqDTOList = new ArrayList<>();
             trainPurchaseTicketResults.forEach(each -> {
+                // Feign 调用用的 DTO（发给订单服务）
                 TicketOrderItemCreateRemoteReqDTO orderItemCreateRemoteReqDTO = TicketOrderItemCreateRemoteReqDTO.builder()
                         .amount(each.getAmount())
                         .carriageNumber(each.getCarriageNumber())
@@ -534,6 +575,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                         .ticketType(each.getUserType())
                         .realName(each.getRealName())
                         .build();
+                // 本服务返回给前端的 DTO
                 TicketOrderDetailRespDTO ticketOrderDetailRespDTO = TicketOrderDetailRespDTO.builder()
                         .amount(each.getAmount())
                         .carriageNumber(each.getCarriageNumber())
@@ -547,11 +589,13 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                 orderItemCreateRemoteReqDTOList.add(orderItemCreateRemoteReqDTO);
                 ticketOrderDetailResults.add(ticketOrderDetailRespDTO);
             });
+            // 查询车站关系表，获取发车时间和到达时间
             LambdaQueryWrapper<TrainStationRelationDO> queryWrapper = Wrappers.lambdaQuery(TrainStationRelationDO.class)
                     .eq(TrainStationRelationDO::getTrainId, trainId)
                     .eq(TrainStationRelationDO::getDeparture, requestParam.getDeparture())
                     .eq(TrainStationRelationDO::getArrival, requestParam.getArrival());
             TrainStationRelationDO trainStationRelationDO = trainStationRelationMapper.selectOne(queryWrapper);
+            // 组装完整的订单创建请求（订单头信息 + 订单项列表）
             TicketOrderCreateRemoteReqDTO orderCreateRemoteReqDTO = TicketOrderCreateRemoteReqDTO.builder()
                     .departure(requestParam.getDeparture())
                     .arrival(requestParam.getArrival())
@@ -566,6 +610,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                     .trainId(Long.parseLong(requestParam.getTrainId()))
                     .ticketOrderItems(orderItemCreateRemoteReqDTOList)
                     .build();
+            // 5. Feign 远程调用：创建订单（订单服务负责生成订单号、计算金额等）
             ticketOrderResult = ticketOrderRemoteService.createTicketOrder(orderCreateRemoteReqDTO);
             if (!ticketOrderResult.isSuccess() || StrUtil.isBlank(ticketOrderResult.getData())) {
                 log.error("订单服务调用失败，返回结果：{}", ticketOrderResult.getMessage());
@@ -584,11 +629,25 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         return payRemoteService.getPayInfo(orderSn).getData();
     }
 
+    /**
+     * 取消订单，回滚三层状态
+     *
+     * <p>与购票流程完全对称，分三步回滚：
+     * <ol>
+     *   <li>DB 层面：座位状态从 LOCKED → AVAILABLE</li>
+     *   <li>令牌桶：Lua 脚本原子加回令牌（区间级）</li>
+     *   <li>Redis 缓存：HINCRBY 加回余票缓存（区间×座位类型）</li>
+     * </ol>
+     *
+     * <p>binlog 模式下跳过第3步，由 Canal 自动同步；第1、2步始终执行
+     */
     // 取消订单，回滚座位状态和Redis余票缓存，并归还令牌桶额度
     @ILog
     @Override
     public void cancelTicketOrder(CancelTicketOrderReqDTO requestParam) {
+        // 1. 远程调用订单服务：取消订单（订单状态 → 已取消）
         Result<Void> cancelOrderResult = ticketOrderRemoteService.cancelTicketOrder(requestParam);
+        // 2. 订单取消成功 + 非binlog模式：执行本地回滚（binlog模式下由Canal自动同步缓存）
         if (cancelOrderResult.isSuccess() && !StrUtil.equals(ticketAvailabilityCacheUpdateType, "binlog")) {
             Result<com.java12306.ticketservice.remote.dto.TicketOrderDetailRespDTO> ticketOrderDetailResult = ticketOrderRemoteService.queryTicketOrderByOrderSn(requestParam.getOrderSn());
             com.java12306.ticketservice.remote.dto.TicketOrderDetailRespDTO ticketOrderDetail = ticketOrderDetailResult.getData();
@@ -596,13 +655,16 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
             String departure = ticketOrderDetail.getDeparture();
             String arrival = ticketOrderDetail.getArrival();
             List<TicketOrderPassengerDetailRespDTO> trainPurchaseTicketResults = ticketOrderDetail.getPassengerDetails();
+            // 2a. 回滚 DB 座位状态：t_seat.status LOCKED → AVAILABLE
             try {
                 seatService.unlock(trainId, departure, arrival, BeanUtil.convert(trainPurchaseTicketResults, TrainPurchaseTicketRespDTO.class));
             } catch (Throwable ex) {
                 log.error("[取消订单] 订单号：{} 回滚列车DB座位状态失败", requestParam.getOrderSn(), ex);
                 throw ex;
             }
+            // 2b. 回滚令牌桶：Lua 脚本原子加回所有重叠区间的令牌
             ticketAvailabilityTokenBucket.rollbackInBucket(ticketOrderDetail);
+            // 2c. 回滚 Redis 余票缓存：HINCRBY 加回所有重叠区间的各类型座位数
             try {
                 StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
                 Map<Integer, List<TicketOrderPassengerDetailRespDTO>> seatTypeMap = trainPurchaseTicketResults.stream()
@@ -611,6 +673,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                 routeDTOList.forEach(each -> {
                     String keySuffix = StrUtil.join("_", trainId, each.getStartStation(), each.getEndStation());
                     seatTypeMap.forEach((seatType, ticketOrderPassengerDetailRespDTOList) -> {
+                        // 按座位类型加回对应数量
                         stringRedisTemplate.opsForHash()
                                 .increment(TRAIN_STATION_REMAINING_TICKET + keySuffix, String.valueOf(seatType), ticketOrderPassengerDetailRespDTOList.size());
                     });
@@ -622,11 +685,25 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         }
     }
 
+    /**
+     * 车票退票
+     *
+     * <p>支持两种退票模式：
+     * <ul>
+     *   <li>全额退票：订单中所有乘客全部退票</li>
+     *   <li>部分退票：订单中指定乘客退票（如4人订单退2人）</li>
+     * </ul>
+     *
+     * <p>流程：责任链校验 → 查订单详情 → 组装退款请求 → 远程调用支付服务
+     *
+     * <p>注意：当前仅执行退款操作，座位状态回滚由支付回调或定时任务处理
+     */
     // 车票退票，支持部分退票和全额退票，远程调用支付服务执行退款
     @Override
     public RefundTicketRespDTO commonTicketRefund(RefundTicketReqDTO requestParam) {
-        // 责任链模式，验证 1：参数必填
+        // 1. 责任链参数校验（参数非空等基础校验）
         refundReqDTOAbstractChainContext.handler(TicketChainMarkEnum.TRAIN_REFUND_TICKET_FILTER.name(), requestParam);
+        // 2. 查询订单详情，校验订单是否存在
         Result<com.java12306.ticketservice.remote.dto.TicketOrderDetailRespDTO> orderDetailRespDTOResult = ticketOrderRemoteService.queryTicketOrderByOrderSn(requestParam.getOrderSn());
         if (!orderDetailRespDTOResult.isSuccess() && Objects.isNull(orderDetailRespDTOResult.getData())) {
             throw new ServiceException("车票订单不存在");
@@ -636,21 +713,26 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         if (CollectionUtil.isEmpty(passengerDetails)) {
             throw new ServiceException("车票子订单不存在");
         }
+        // 3. 根据退票类型组装退款请求
         RefundReqDTO refundReqDTO = new RefundReqDTO();
         if (RefundTypeEnum.PARTIAL_REFUND.getType().equals(requestParam.getType())) {
+            // 部分退票：从订单中筛选出需要退票的乘客（按前端传入的 orderItemRecordIds 匹配）
             TicketOrderItemQueryReqDTO ticketOrderItemQueryReqDTO = new TicketOrderItemQueryReqDTO();
             ticketOrderItemQueryReqDTO.setOrderSn(requestParam.getOrderSn());
             ticketOrderItemQueryReqDTO.setOrderItemRecordIds(requestParam.getSubOrderRecordIdReqList());
             Result<List<TicketOrderPassengerDetailRespDTO>> queryTicketItemOrderById = ticketOrderRemoteService.queryTicketItemOrderById(ticketOrderItemQueryReqDTO);
+            // 取交集：订单乘客 ∩ 退票乘客 = 实际退款对象
             List<TicketOrderPassengerDetailRespDTO> partialRefundPassengerDetails = passengerDetails.stream()
                     .filter(item -> queryTicketItemOrderById.getData().contains(item))
                     .collect(Collectors.toList());
             refundReqDTO.setRefundTypeEnum(RefundTypeEnum.PARTIAL_REFUND);
             refundReqDTO.setRefundDetailReqDTOList(partialRefundPassengerDetails);
         } else if (RefundTypeEnum.FULL_REFUND.getType().equals(requestParam.getType())) {
+            // 全额退票：所有乘客全部退款
             refundReqDTO.setRefundTypeEnum(RefundTypeEnum.FULL_REFUND);
             refundReqDTO.setRefundDetailReqDTOList(passengerDetails);
         }
+        // 4. 计算退款总金额（所有退票乘客的票面金额之和）
         if (CollectionUtil.isNotEmpty(passengerDetails)) {
             Integer partialRefundAmount = passengerDetails.stream()
                     .mapToInt(TicketOrderPassengerDetailRespDTO::getAmount)
@@ -658,11 +740,12 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
             refundReqDTO.setRefundAmount(partialRefundAmount);
         }
         refundReqDTO.setOrderSn(requestParam.getOrderSn());
+        // 5. 远程调用支付服务执行退款（支付服务负责对接支付宝/微信等渠道）
         Result<RefundRespDTO> refundRespDTOResult = payRemoteService.commonRefund(refundReqDTO);
         if (!refundRespDTOResult.isSuccess() && Objects.isNull(refundRespDTOResult.getData())) {
             throw new ServiceException("车票订单退款失败");
         }
-        return null; // 暂时返回空实体
+        return null; // 暂时返回空实体，后续需完善返回值
     }
 
     // 构建出发站筛选列表

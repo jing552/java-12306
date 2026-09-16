@@ -34,7 +34,7 @@ import java.util.List;
 /**
  * 车票订单远程服务调用
  */
-@FeignClient(value = "index12306-order${unique-name:}-service", url = "${aggregation.remote-url:}")
+@FeignClient(value = "java12306-order${unique-name:}-service", url = "${aggregation.remote-url:}")
 public interface TicketOrderRemoteService {
 
     /**

@@ -57,7 +57,9 @@ public class TrainStationServiceImpl implements TrainStationService {
                 .eq(TrainStationDO::getTrainId, trainId)
                 .select(TrainStationDO::getDeparture);
         List<TrainStationDO> trainStationDOList = trainStationMapper.selectList(queryWrapper);
-        List<String> trainStationAllList = trainStationDOList.stream().map(TrainStationDO::getDeparture).collect(Collectors.toList());
+        List<String> trainStationAllList = trainStationDOList.stream()
+                                            .map(TrainStationDO::getDeparture)
+                                            .collect(Collectors.toList());
         return StationCalculateUtil.throughStation(trainStationAllList, departure, arrival);
     }
 
@@ -68,7 +70,9 @@ public class TrainStationServiceImpl implements TrainStationService {
                 .eq(TrainStationDO::getTrainId, trainId)
                 .select(TrainStationDO::getDeparture);
         List<TrainStationDO> trainStationDOList = trainStationMapper.selectList(queryWrapper);
-        List<String> trainStationAllList = trainStationDOList.stream().map(TrainStationDO::getDeparture).collect(Collectors.toList());
+        List<String> trainStationAllList = trainStationDOList.stream()
+                                            .map(TrainStationDO::getDeparture)
+                                            .collect(Collectors.toList());
         return StationCalculateUtil.takeoutStation(trainStationAllList, departure, arrival);
     }
 }
