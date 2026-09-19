@@ -15,16 +15,21 @@
  * limitations under the License.
  */
 
-package com.java12306.payservice;
+package com.java12306.payservice.handler.base;
+
+import com.java12306.payservice.dto.base.PayRequest;
+import com.java12306.payservice.dto.base.PayResponse;
 
 /**
- * Hello world!
- *
+ * 抽象支付组件
  */
-public class payServiceApplication
-{
-    public static void main( String[] args )
-    {
-        System.out.println( "Hello World!" );
-    }
+public abstract class AbstractPayHandler {
+
+    /**
+     * 支付抽象接口
+     *
+     * @param payRequest 支付请求参数
+     * @return 支付响应参数
+     */
+    public abstract PayResponse pay(PayRequest payRequest);
 }
