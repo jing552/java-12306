@@ -83,6 +83,9 @@ public class OrderServiceImpl implements OrderService {
     private final DelayCloseOrderSendProduce delayCloseOrderSendProduce;
     private final UserRemoteService userRemoteService;
 
+    /**
+     * 根据订单号查询车票订单详情
+     */
     @Override
     public TicketOrderDetailRespDTO queryTicketOrderByOrderSn(String orderSn) {
         LambdaQueryWrapper<OrderDO> queryWrapper = Wrappers.lambdaQuery(OrderDO.class)
@@ -96,6 +99,22 @@ public class OrderServiceImpl implements OrderService {
         return result;
     }
 
+    /**
+     * 分页查询车票订单列表
+     * <p>
+     * @AutoOperate 注解来自 Crane4j，作用是对返回值中的数据集合做【自动填充增强】。
+     * <p>
+     * 参数含义：
+     *   type = TicketOrderDetailRespDTO.class  → 要增强的目标类型（Crane4j 会扫描这个类上的 @Assemble* 注解）
+     *   on   = "data.records"                   → 要增强哪个字段（支持 Spring EL 路径：data.records 即 PageResponse.data.records 列表）
+     * <p>
+     * 增强过程：Crane4j 会遍历 records 列表中的每个 TicketOrderDetailRespDTO，
+     * 然后根据该 DTO 上标注的 @AssembleEnum(type = OrderStatusEnum.class, ref = "statusName") 等注解，
+     * 自动把 status=10 → statusName="已支付" 这种填充做好，返回给前端的 DTO 就自带中文状态名了。
+     * <p>
+     * 为什么要用 @AutoOperate？因为自动填充本质是 AOP，
+     * 在 Service 方法上加注解后，Crane4j 拦截返回值，对指定路径的对象做一次"增强"。
+     */
     @AutoOperate(type = TicketOrderDetailRespDTO.class, on = "data.records")
     @Override
     public PageResponse<TicketOrderDetailRespDTO> pageTicketOrder(TicketOrderPageQueryReqDTO requestParam) {
@@ -114,6 +133,9 @@ public class OrderServiceImpl implements OrderService {
         });
     }
 
+    /**
+     * 创建车票订单，并发送延时关闭消息
+     */
     @Transactional(rollbackFor = Exception.class)
     @Override
     public String createTicketOrder(TicketOrderCreateReqDTO requestParam) {
@@ -172,7 +194,6 @@ public class OrderServiceImpl implements OrderService {
                     .orderSn(orderSn)
                     .trainPurchaseTicketResults(requestParam.getTicketOrderItems())
                     .build();
-            // 创建订单并支付后延时关闭订单消息怎么办？详情查看：https://nageoffer.com/12306/question
             SendResult sendResult = delayCloseOrderSendProduce.sendMessage(delayCloseOrderEvent);
             if (!Objects.equals(sendResult.getSendStatus(), SendStatus.SEND_OK)) {
                 throw new ServiceException("投递延迟关闭订单消息队列失败");
@@ -184,6 +205,9 @@ public class OrderServiceImpl implements OrderService {
         return orderSn;
     }
 
+    /**
+     * 关闭车票订单，仅待支付状态的订单可关闭，内部复用取消逻辑
+     */
     @Transactional(rollbackFor = Exception.class)
     @Override
     public boolean closeTickOrder(CancelTicketOrderReqDTO requestParam) {
@@ -199,6 +223,9 @@ public class OrderServiceImpl implements OrderService {
         return cancelTickOrder(requestParam);
     }
 
+    /**
+     * 取消车票订单，使用分布式锁将订单及订单明细状态改为已关闭
+     */
     @Transactional(rollbackFor = Exception.class)
     @Override
     public boolean cancelTickOrder(CancelTicketOrderReqDTO requestParam) {
@@ -238,6 +265,9 @@ public class OrderServiceImpl implements OrderService {
         return true;
     }
 
+    /**
+     * 订单状态反转，修改订单及订单明细的状态（如退款等场景）
+     */
     @Override
     public void statusReversal(OrderStatusReversalDTO requestParam) {
         LambdaQueryWrapper<OrderDO> queryWrapper = Wrappers.lambdaQuery(OrderDO.class)
@@ -274,6 +304,9 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
+    /**
+     * 支付回调处理，更新订单支付时间和支付渠道
+     */
     @Override
     public void payCallbackOrder(PayResultCallbackOrderEvent requestParam) {
         OrderDO updateOrderDO = new OrderDO();
@@ -287,6 +320,9 @@ public class OrderServiceImpl implements OrderService {
         }
     }
 
+    /**
+     * 分页查询本人车票订单（根据当前登录用户的身份证号匹配）
+     */
     @Override
     public PageResponse<TicketOrderDetailSelfRespDTO> pageSelfTicketOrder(TicketOrderSelfPageQueryReqDTO requestParam) {
         Result<UserQueryActualRespDTO> userActualResp = userRemoteService.queryActualUserByUsername(UserContext.getUsername());
@@ -308,6 +344,9 @@ public class OrderServiceImpl implements OrderService {
         });
     }
 
+    /**
+     * 根据查询条件中的状态类型构建对应的订单状态码列表
+     */
     private List<Integer> buildOrderStatusList(TicketOrderPageQueryReqDTO requestParam) {
         List<Integer> result = new ArrayList<>();
         switch (requestParam.getStatusType()) {

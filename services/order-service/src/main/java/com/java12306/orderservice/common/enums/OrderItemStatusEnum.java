@@ -23,6 +23,20 @@ import lombok.RequiredArgsConstructor;
 
 /**
  * 订单明细状态枚举
+ * <p>
+ * 核心注解 @ContainerEnum 来自 Crane4j 框架，作用是把这个枚举注册为 Crane4j 的【枚举容器】。
+ * <p>
+ * Crane4j 会把枚举的所有实例按 key-value 形式存起来：
+ *   namespace = "OrderItemStatusEnum"  → 容器唯一标识
+ *   key       = "status"                → 枚举的 key 字段（int 值：0, 10, 20, 30...）
+ *   value     = "statusName"            → 枚举的 value 字段（中文名称：待支付、已支付...）
+ * <p>
+ * 这样当 RespDTO 上标注了 @AssembleEnum(type = OrderItemStatusEnum.class, ref = "statusName")，
+ * Crane4j 就会自动根据 DTO 中的 status 值（比如 10），查到枚举实例，
+ * 然后把 statusName 字段（"已支付"）自动填充到 ref 指定的字段上。
+ * <p>
+ * 效果：分页查询订单返回时，前端拿到的不再是 status=10 这种数字，
+ *      而是自动带上了 statusName="已支付" 的中文描述，前端不需要自己维护枚举映射表。
  */
 @ContainerEnum(namespace = "OrderItemStatusEnum", key = "status", value = "statusName")
 @RequiredArgsConstructor

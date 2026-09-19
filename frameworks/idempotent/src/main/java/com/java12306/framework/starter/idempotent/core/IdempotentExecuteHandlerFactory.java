@@ -26,7 +26,20 @@ import com.java12306.framework.starter.idempotent.enums.IdempotentSceneEnum;
 import com.java12306.framework.starter.idempotent.enums.IdempotentTypeEnum;
 
 /**
- * 幂等执行处理器工厂
+ * 幂等执行处理器工厂 —— 根据 scene × type 组合路由到具体实现（策略模式）
+ * <p>
+ * 路由矩阵：
+ * <pre>
+ *   scene \ type    │ PARAM              │ TOKEN              │ SPEL
+ *   ────────────────┼────────────────────┼────────────────────┼──────────────────────────────────
+ *   RESTAPI          │ IdempotentParam    │ IdempotentToken    │ IdempotentSpELByRestAPI
+ *                    │ Service            │ Service            │ ExecuteHandler
+ *   ────────────────┼────────────────────┼────────────────────┼──────────────────────────────────
+ *   MQ               │ × (不支持)          │ × (不支持)          │ IdempotentSpELByMQExecuteHandler
+ * </pre>
+ * <p>
+ * 注意：Handler 实例都是从 Spring 容器里拿的 Bean，不是 new 出来的，
+ * 这样 Handler 内部能自动注入 DistributedCache（Redis）等依赖。
  */
 public final class IdempotentExecuteHandlerFactory {
 
@@ -42,6 +55,7 @@ public final class IdempotentExecuteHandlerFactory {
         switch (scene) {
             case RESTAPI -> {
                 switch (type) {
+                    // RESTAPI 场景下三种实现都可选，按业务需求挑
                     case PARAM -> result = ApplicationContextHolder.getBean(IdempotentParamService.class);
                     case TOKEN -> result = ApplicationContextHolder.getBean(IdempotentTokenService.class);
                     case SPEL -> result = ApplicationContextHolder.getBean(IdempotentSpELByRestAPIExecuteHandler.class);
@@ -49,6 +63,7 @@ public final class IdempotentExecuteHandlerFactory {
                     }
                 }
             }
+            // MQ 场景下不管 type 传的是什么，一律走 SpEL 方案
             case MQ -> result = ApplicationContextHolder.getBean(IdempotentSpELByMQExecuteHandler.class);
             default -> {
             }

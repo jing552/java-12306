@@ -1,3 +1,8 @@
+# ==================== 数据源配置 ====================
+# 共 2 个物理库（ds_0、ds_1），每个库最多放 16 张逻辑分片表
+# 配合下方 sharding-count=32 + table-sharding-count=16 的算法参数：
+#   2(物理库) × 32(逻辑分片) / 16(每库表数) = 2
+# 即 ds_0 放表后缀 0~15，ds_1 放表后缀 16~31
 dataSources:
   ds_0:
     dataSourceClassName: com.zaxxer.hikari.HikariDataSource
@@ -14,14 +19,22 @@ dataSources:
     password: 1234
 
 rules:
+  # ==================== 分片规则 ====================
+  # 三张表：t_order（订单主表）、t_order_item（订单明细）、t_order_item_passenger（乘客关联）
+  # t_order / t_order_item 采用【复合分片】（user_id + order_sn），即基因法路由
+  # t_order_item_passenger 采用【标准分片】（id_card 哈希取模），因为乘客关联是按证件号查询
   - !SHARDING
     tables:
       t_order:
+        # 实际物理表范围：ds_0~ds_1 库下各有 t_order_0 ~ t_order_31
         actualDataNodes: ds_${0..1}.t_order_${0..31}
+        # 库分片策略：先决定去哪一个物理库（ds_0 还是 ds_1）
         databaseStrategy:
           complex:
+            # 复合分片键：user_id 优先，若查单时只有 order_sn 也可用于路由
             shardingColumns: user_id,order_sn
             shardingAlgorithmName: order_database_complex_mod
+        # 表分片策略：再决定该库下的哪张表
         tableStrategy:
           complex:
             shardingColumns: user_id,order_sn
@@ -38,6 +51,7 @@ rules:
             shardingAlgorithmName: order_item_table_complex_mod
       t_order_item_passenger:
         actualDataNodes: ds_${0..1}.t_order_item_passenger_${0..31}
+        # 标准分片：只用 id_card 一个字段做哈希，因为这张表的查询入口是按证件号
         databaseStrategy:
           standard:
             shardingColumn: id_card
@@ -46,17 +60,23 @@ rules:
           standard:
             shardingColumn: id_card
             shardingAlgorithmName: order_passenger_relation_table_mod
+
+    # ==================== 分片算法实现 ====================
+    # CLASS_BASED 类型表示使用自定义 Java 类实现分片逻辑
+    # hash(user_id低6位) % 32 算出逻辑分片编号，再 /16 算出物理库，%16 算出库内表
     shardingAlgorithms:
       order_database_complex_mod:
         type: CLASS_BASED
         props:
+          # 自定义库分片算法：OrderCommonDataBaseComplexAlgorithm
           algorithmClassName: com.java12306.orderservice.dao.algorithm.OrderCommonDataBaseComplexAlgorithm
-          sharding-count: 32
-          table-sharding-count: 16
+          sharding-count: 32            # 逻辑分片总数
+          table-sharding-count: 16      # 每个物理库容纳的表数量
           strategy: complex
       order_table_complex_mod:
         type: CLASS_BASED
         props:
+          # 自定义表分片算法：OrderCommonTableComplexAlgorithm
           algorithmClassName: com.java12306.orderservice.dao.algorithm.OrderCommonTableComplexAlgorithm
           sharding-count: 32
           strategy: complex
@@ -79,18 +99,24 @@ rules:
           sharding-count: 32
           table-sharding-count: 16
           strategy: standard
+          # 框架层通用标准分片算法（按 id_card 哈希）
           algorithmClassName: com.java12306.framework.starter.database.algorithm.sharding.CustomDbHashModShardingAlgorithm
       order_passenger_relation_table_mod:
+        # HASH_MOD 是 ShardingSphere 内置的哈希取模算法，无需自定义类
         type: HASH_MOD
         props:
           sharding-count: 32
+
+  # ==================== 数据加密规则 ====================
+  # 对 t_order_item 表中的 id_card、phone 字段做 AES 加密存储
+  # 开启 queryWithCipherColumn=true 后，查询时自动解密返回明文
   - !ENCRYPT
     tables:
       t_order_item:
         columns:
           id_card:
-            cipherColumn: id_card
-            encryptorName: common_encryptor
+            cipherColumn: id_card           # 加密后存储在哪个列（就地加密）
+            encryptorName: common_encryptor # 使用哪个加密器
           phone:
             cipherColumn: phone
             encryptorName: common_encryptor
@@ -99,6 +125,7 @@ rules:
       common_encryptor:
         type: AES
         props:
-          aes-key-value: d6oadClrrb9A3GWo
+          aes-key-value: d6oadClrrb9A3GWo   # AES 加密密钥（生产环境应放配置中心）
+
 props:
-  sql-show: true
+  sql-show: true   # 打印 SQL 日志，方便调试分片路由是否正确

@@ -25,12 +25,21 @@ import com.fasterxml.jackson.databind.SerializerProvider;
 import java.io.IOException;
 
 /**
- * 手机号脱敏反序列化
+ * 手机号脱敏序列化器 —— Jackson 自定义 JsonSerializer
+ * <p>
+ * 和 IdCardDesensitizationSerializer 同理，用于在响应返回前把手机号脱敏。
+ * <p>
+ * 脱敏规则：保留前 3 位 + 后 4 位，中间 4 位用 * 号填充
+ * <p>
+ * 示例：13812345678 → 138****5678
+ * <p>
+ * 使用场景：TicketOrderPassengerDetailRespDTO.phone 字段上标注 @JsonSerialize(using = PhoneDesensitizationSerializer.class)
  */
 public class PhoneDesensitizationSerializer extends JsonSerializer<String> {
 
     @Override
     public void serialize(String phone, JsonGenerator jsonGenerator, SerializerProvider serializerProvider) throws IOException {
+        // DesensitizedUtil.mobilePhone(phone) —— 标准手机号脱敏
         String phoneDesensitization = DesensitizedUtil.mobilePhone(phone);
         jsonGenerator.writeString(phoneDesensitization);
     }

@@ -30,12 +30,26 @@ import java.util.Properties;
 
 /**
  * 订单表相关复合分片算法配置
+ * <p>
+ * 路由逻辑：根据 user_id 或 order_sn 的值，算出该记录在已确定物理库（由 OrderCommonDataBaseComplexAlgorithm 决定）内应该落到哪张表。
+ * <p>
+ * 算法步骤：
+ * <ol>
+ *     <li>取分片值的低 6 位（基因位）</li>
+ *     <li>对该值做 hashCode 取绝对值</li>
+ *     <li>% shardingCount(32) 得到表后缀编号（0~31）</li>
+ *     <li>拼出物理表名：t_order_表后缀</li>
+ * </ol>
+ * <p>
+ * 示例：hash(user_id低6位) % 32 = 13 → 表 t_order_13（如果路由到 ds_0 库）
+ *      hash(user_id低6位) % 32 = 20 → 表 t_order_20（如果路由到 ds_1 库）
  */
 public class OrderCommonTableComplexAlgorithm implements ComplexKeysShardingAlgorithm {
 
     @Getter
     private Properties props;
 
+    /** 逻辑分片总数：32，表示每个物理库内的表编号范围 0~31 */
     private int shardingCount;
 
     private static final String SHARDING_COUNT_KEY = "sharding-count";
@@ -48,15 +62,19 @@ public class OrderCommonTableComplexAlgorithm implements ComplexKeysShardingAlgo
             String userId = "user_id";
             Collection<Comparable<?>> customerUserIdCollection = columnNameAndShardingValuesMap.get(userId);
             if (CollUtil.isNotEmpty(customerUserIdCollection)) {
+                // ===== 优先用 user_id 路由表 =====
                 Comparable<?> comparable = customerUserIdCollection.stream().findFirst().get();
                 if (comparable instanceof String) {
+                    // 字符串类型：取后 6 位 → hash → %32 得到表编号
                     String actualUserId = comparable.toString();
                     result.add(shardingValue.getLogicTableName() + "_" + hashShardingValue(actualUserId.substring(Math.max(actualUserId.length() - 6, 0))) % shardingCount);
                 } else {
+                    // Long 类型：%1000000 取后 6 位 → hash → %32
                     String dbSuffix = String.valueOf(hashShardingValue((Long) comparable % 1000000) % shardingCount);
                     result.add(shardingValue.getLogicTableName() + "_" + dbSuffix);
                 }
             } else {
+                // ===== 兜底：没有 user_id 时用 order_sn 反向路由 =====
                 String orderSn = "order_sn";
                 Collection<Comparable<?>> orderSnCollection = columnNameAndShardingValuesMap.get(orderSn);
                 Comparable<?> comparable = orderSnCollection.stream().findFirst().get();
