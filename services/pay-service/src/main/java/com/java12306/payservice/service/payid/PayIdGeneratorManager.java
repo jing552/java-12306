@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Licensed to the Apache Software Foundation (ASF) under one or more
  * contributor license agreements.  See the NOTICE file distributed with
  * this work for additional information regarding copyright ownership.
@@ -18,7 +18,7 @@
 package com.java12306.payservice.service.payid;
 
 import lombok.RequiredArgsConstructor;
-import org.opengoofy.index12306.framework.starter.cache.DistributedCache;
+import com.java12306.framework.starter.cache.DistributedCache;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.InitializingBean;
@@ -29,7 +29,6 @@ import java.util.Optional;
 
 /**
  * 支付 ID 全局唯一生成器管理
- * 公众号：马丁玩编程，回复：加群，添加马哥微信（备注：12306）获取项目资料
  */
 @Component
 @RequiredArgsConstructor

@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Licensed to the Apache Software Foundation (ASF) under one or more
  * contributor license agreements.  See the NOTICE file distributed with
  * this work for additional information regarding copyright ownership.
@@ -17,12 +17,11 @@
 
 package com.java12306.payservice.service;
 
-import org.opengoofy.index12306.biz.payservice.dto.*;
-import org.opengoofy.index12306.biz.payservice.dto.base.PayRequest;
+import com.java12306.payservice.dto.*;
+import com.java12306.payservice.dto.base.PayRequest;
 
 /**
  * 支付接口层
- * 公众号：马丁玩编程，回复：加群，添加马哥微信（备注：12306）获取项目资料
  */
 public interface PayService {
 

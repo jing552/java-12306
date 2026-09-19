@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Licensed to the Apache Software Foundation (ASF) under one or more
  * contributor license agreements.  See the NOTICE file distributed with
  * this work for additional information regarding copyright ownership.
@@ -23,27 +23,27 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.opengoofy.index12306.biz.payservice.common.enums.TradeStatusEnum;
-import org.opengoofy.index12306.biz.payservice.convert.RefundRequestConvert;
-import org.opengoofy.index12306.biz.payservice.dao.entity.PayDO;
-import org.opengoofy.index12306.biz.payservice.dao.mapper.PayMapper;
-import org.opengoofy.index12306.biz.payservice.dto.*;
-import org.opengoofy.index12306.biz.payservice.dto.base.PayRequest;
-import org.opengoofy.index12306.biz.payservice.dto.base.PayResponse;
-import org.opengoofy.index12306.biz.payservice.dto.base.RefundRequest;
-import org.opengoofy.index12306.biz.payservice.dto.base.RefundResponse;
-import org.opengoofy.index12306.biz.payservice.handler.AliPayNativeHandler;
-import org.opengoofy.index12306.biz.payservice.handler.AliRefundNativeHandler;
-import org.opengoofy.index12306.biz.payservice.mq.event.PayResultCallbackOrderEvent;
-import org.opengoofy.index12306.biz.payservice.mq.produce.PayResultCallbackOrderSendProduce;
-import org.opengoofy.index12306.biz.payservice.service.PayService;
-import org.opengoofy.index12306.biz.payservice.service.payid.PayIdGeneratorManager;
-import org.opengoofy.index12306.framework.starter.cache.DistributedCache;
-import org.opengoofy.index12306.framework.starter.common.toolkit.BeanUtil;
-import org.opengoofy.index12306.framework.starter.convention.exception.ServiceException;
-import org.opengoofy.index12306.framework.starter.designpattern.strategy.AbstractStrategyChoose;
-import org.opengoofy.index12306.framework.starter.idempotent.annotation.Idempotent;
-import org.opengoofy.index12306.framework.starter.idempotent.enums.IdempotentTypeEnum;
+import com.java12306.payservice.common.enums.TradeStatusEnum;
+import com.java12306.payservice.convert.RefundRequestConvert;
+import com.java12306.payservice.dao.entity.PayDO;
+import com.java12306.payservice.dao.mapper.PayMapper;
+import com.java12306.payservice.dto.*;
+import com.java12306.payservice.dto.base.PayRequest;
+import com.java12306.payservice.dto.base.PayResponse;
+import com.java12306.payservice.dto.base.RefundRequest;
+import com.java12306.payservice.dto.base.RefundResponse;
+import com.java12306.payservice.handler.AliPayNativeHandler;
+import com.java12306.payservice.handler.AliRefundNativeHandler;
+import com.java12306.payservice.mq.event.PayResultCallbackOrderEvent;
+import com.java12306.payservice.mq.produce.PayResultCallbackOrderSendProduce;
+import com.java12306.payservice.service.PayService;
+import com.java12306.payservice.service.payid.PayIdGeneratorManager;
+import com.java12306.framework.starter.cache.DistributedCache;
+import com.java12306.framework.starter.common.toolkit.BeanUtil;
+import com.java12306.framework.starter.convention.exception.ServiceException;
+import com.java12306.framework.starter.designpattern.strategy.AbstractStrategyChoose;
+import com.java12306.framework.starter.idempotent.annotation.Idempotent;
+import com.java12306.framework.starter.idempotent.enums.IdempotentTypeEnum;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,11 +51,10 @@ import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-import static org.opengoofy.index12306.biz.payservice.common.constant.RedisKeyConstant.ORDER_PAY_RESULT_INFO;
+import static com.java12306.payservice.common.constant.RedisKeyConstant.ORDER_PAY_RESULT_INFO;
 
 /**
  * 支付接口层实现
- * 公众号：马丁玩编程，回复：加群，添加马哥微信（备注：12306）获取项目资料
  */
 @Slf4j
 @Service
@@ -69,7 +68,7 @@ public class PayServiceImpl implements PayService {
 
     @Idempotent(
             type = IdempotentTypeEnum.SPEL,
-            uniqueKeyPrefix = "index12306-pay:lock_create_pay:",
+            uniqueKeyPrefix = "java12306-pay:lock_create_pay:",
             key = "#requestParam.getOutOrderSn()"
     )
     @Transactional(rollbackFor = Exception.class)

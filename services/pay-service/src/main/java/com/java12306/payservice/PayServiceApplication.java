@@ -17,14 +17,22 @@
 
 package com.java12306.payservice;
 
+import org.mybatis.spring.annotation.MapperScan;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.cloud.openfeign.EnableFeignClients;
+import org.springframework.retry.annotation.EnableRetry;
+
 /**
- * Hello world!
- *
+ * 支付服务应用启动器
  */
-public class PayServiceApplication
-{
-    public static void main( String[] args )
-    {
-        System.out.println( "Hello World!" );
+@SpringBootApplication
+@MapperScan("com.java12306.payservice.dao.mapper")
+@EnableFeignClients("com.java12306.payservice.remote")
+@EnableRetry
+public class PayServiceApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(PayServiceApplication.class, args);
     }
 }

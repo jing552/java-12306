@@ -1,4 +1,4 @@
-/*
+﻿/*
  * Licensed to the Apache Software Foundation (ASF) under one or more
  * contributor license agreements.  See the NOTICE file distributed with
  * this work for additional information regarding copyright ownership.
@@ -23,28 +23,28 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.opengoofy.index12306.biz.payservice.common.enums.TradeStatusEnum;
-import org.opengoofy.index12306.biz.payservice.convert.RefundRequestConvert;
-import org.opengoofy.index12306.biz.payservice.dao.entity.PayDO;
-import org.opengoofy.index12306.biz.payservice.dao.entity.RefundDO;
-import org.opengoofy.index12306.biz.payservice.dao.mapper.PayMapper;
-import org.opengoofy.index12306.biz.payservice.dao.mapper.RefundMapper;
-import org.opengoofy.index12306.biz.payservice.dto.RefundCommand;
-import org.opengoofy.index12306.biz.payservice.dto.RefundCreateDTO;
-import org.opengoofy.index12306.biz.payservice.dto.RefundReqDTO;
-import org.opengoofy.index12306.biz.payservice.dto.RefundRespDTO;
-import org.opengoofy.index12306.biz.payservice.dto.base.RefundRequest;
-import org.opengoofy.index12306.biz.payservice.dto.base.RefundResponse;
-import org.opengoofy.index12306.biz.payservice.handler.AliRefundNativeHandler;
-import org.opengoofy.index12306.biz.payservice.mq.event.RefundResultCallbackOrderEvent;
-import org.opengoofy.index12306.biz.payservice.mq.produce.RefundResultCallbackOrderSendProduce;
-import org.opengoofy.index12306.biz.payservice.remote.TicketOrderRemoteService;
-import org.opengoofy.index12306.biz.payservice.remote.dto.TicketOrderDetailRespDTO;
-import org.opengoofy.index12306.biz.payservice.service.RefundService;
-import org.opengoofy.index12306.framework.starter.common.toolkit.BeanUtil;
-import org.opengoofy.index12306.framework.starter.convention.exception.ServiceException;
-import org.opengoofy.index12306.framework.starter.convention.result.Result;
-import org.opengoofy.index12306.framework.starter.designpattern.strategy.AbstractStrategyChoose;
+import com.java12306.payservice.common.enums.TradeStatusEnum;
+import com.java12306.payservice.convert.RefundRequestConvert;
+import com.java12306.payservice.dao.entity.PayDO;
+import com.java12306.payservice.dao.entity.RefundDO;
+import com.java12306.payservice.dao.mapper.PayMapper;
+import com.java12306.payservice.dao.mapper.RefundMapper;
+import com.java12306.payservice.dto.RefundCommand;
+import com.java12306.payservice.dto.RefundCreateDTO;
+import com.java12306.payservice.dto.RefundReqDTO;
+import com.java12306.payservice.dto.RefundRespDTO;
+import com.java12306.payservice.dto.base.RefundRequest;
+import com.java12306.payservice.dto.base.RefundResponse;
+import com.java12306.payservice.handler.AliRefundNativeHandler;
+import com.java12306.payservice.mq.event.RefundResultCallbackOrderEvent;
+import com.java12306.payservice.mq.produce.RefundResultCallbackOrderSendProduce;
+import com.java12306.payservice.remote.TicketOrderRemoteService;
+import com.java12306.payservice.remote.dto.TicketOrderDetailRespDTO;
+import com.java12306.payservice.service.RefundService;
+import com.java12306.framework.starter.common.toolkit.BeanUtil;
+import com.java12306.framework.starter.convention.exception.ServiceException;
+import com.java12306.framework.starter.convention.result.Result;
+import com.java12306.framework.starter.designpattern.strategy.AbstractStrategyChoose;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -55,7 +55,6 @@ import java.util.Objects;
 
 /**
  * 退款接口层实现
- * 公众号：马丁玩编程，回复：加群，添加马哥微信（备注：12306）获取项目资料
  */
 @Slf4j
 @Service
