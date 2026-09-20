@@ -35,7 +35,14 @@ import static com.java12306.payservice.common.constant.PayRocketMQConstant.PAY_G
 import static com.java12306.payservice.common.constant.PayRocketMQConstant.REFUND_RESULT_CALLBACK_TAG_KEY;
 
 /**
- * 退款结果回调订单生产者
+ * 退款结果回调订单生产者 - 退款成功后通知order-service
+ * 
+ * ---- 消息路由 ----
+ * Topic: java12306_pay-service_topic
+ * Tag:    pay_service_callback_refund_result_tag
+ * Message: MessageWrapper<RefundResultCallbackOrderEvent>
+ * 
+ * 消费方: order-service的RefundResultCallbackOrderConsumer
  */
 @Slf4j
 @Component

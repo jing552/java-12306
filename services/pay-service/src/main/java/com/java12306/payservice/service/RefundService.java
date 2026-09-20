@@ -16,11 +16,17 @@
  */
 
 package com.java12306.payservice.service;
+import com.java12306.payservice.controller.PayController;
 import com.java12306.payservice.dto.RefundReqDTO;
 import com.java12306.payservice.dto.RefundRespDTO;
 
 /**
- * 退款接口层
+ * 退款接口层 - 退款业务核心抽象
+ * 
+ * ---- 核心流程 ----
+ * commonRefund(): 创建退款 → 策略模式调用退款渠道（支付宝等）→ 保存退款单 → 发MQ通知order-service
+ * 
+ * @see PayController#refund 已废弃的旧退款接口
  */
 public interface RefundService {
 

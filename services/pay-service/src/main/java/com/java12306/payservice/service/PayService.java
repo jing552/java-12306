@@ -21,7 +21,12 @@ import com.java12306.payservice.dto.*;
 import com.java12306.payservice.dto.base.PayRequest;
 
 /**
- * 支付接口层
+ * 支付接口层 - 支付业务核心抽象
+ * 
+ * ---- 三个核心方法 ----
+ * commonPay():            创建支付 → 策略模式调用支付渠道 → 保存支付单 → 返回支付页面
+ * callbackPay():          支付回调 → 更新支付状态 → 交易成功发MQ通知订单服务
+ * getPayInfoByOrderSn():  查询支付单状态（前端轮询用）
  */
 public interface PayService {
 

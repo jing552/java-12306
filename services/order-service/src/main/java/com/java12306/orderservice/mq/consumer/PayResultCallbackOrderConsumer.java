@@ -57,9 +57,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @RequiredArgsConstructor
 @RocketMQMessageListener(
-        topic = OrderRocketMQConstant.PAY_GLOBAL_TOPIC_KEY,                                 // 监听支付服务的全局 Topic
-        selectorExpression = OrderRocketMQConstant.PAY_RESULT_CALLBACK_TAG_KEY,             // 只消费"支付结果回调"这个 Tag 的消息
-        consumerGroup = OrderRocketMQConstant.PAY_RESULT_CALLBACK_ORDER_CG_KEY               // 消费组名称
+        topic = OrderRocketMQConstant.PAY_GLOBAL_TOPIC_KEY,
+        selectorExpression = OrderRocketMQConstant.PAY_RESULT_CALLBACK_TAG_KEY,
+        consumerGroup = OrderRocketMQConstant.PAY_RESULT_CALLBACK_ORDER_CG_KEY
 )
 public class PayResultCallbackOrderConsumer implements RocketMQListener<MessageWrapper<PayResultCallbackOrderEvent>> {
 

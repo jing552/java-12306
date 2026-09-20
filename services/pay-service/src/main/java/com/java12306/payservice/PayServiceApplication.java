@@ -25,6 +25,13 @@ import org.springframework.retry.annotation.EnableRetry;
 
 /**
  * 支付服务应用启动器
+ * 职责：支付服务入口，整合支付宝支付、退款、回调等能力
+ * ---- 启动链 ----
+ * 配置加载 → application.yaml(端口9003) + shardingsphere-config.yaml(分库分表)
+ * 服务注册 → Nacos注册中心
+ * 数据访问 → MyBatis-Plus + ShardingSphere(2库32表)
+ * 远程调用 → Feign调用order-service查询车票订单
+ * 重试机制 → @EnableRetry 支付/退款失败自动重试
  */
 @SpringBootApplication
 @MapperScan("com.java12306.payservice.dao.mapper")

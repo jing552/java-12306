@@ -137,10 +137,10 @@
     - UserInfoDTO 用户信息传输对象
     - Config 过滤器配置属性类
     - application-dev.yaml 路由配置
-      · /api/user-service/**  →  lb://java12306-user-service
-      · /api/ticket-service/** →  lb://java12306-ticket-service
-      · /api/pay-service/**    →  lb://java12306-pay-service
-      · /api/order-service/**  →  lb://java12306-order-service
+      · /api/user-service/**   →  lb://java12306-user-service
+      · /api/ticket-service/**  →  lb://java12306-ticket-service
+      · /api/pay-service/**     →  lb://java12306-pay-service
+      · /api/order-service/**   →  lb://java12306-order-service
     - Nacos 服务注册发现（含用户名密码认证，支持 gRPC 9848 端口通信）
     - Spring Cloud LoadBalancer 负载均衡（lb:// 协议，排除 cache 避免阻塞）
 
@@ -157,9 +157,375 @@
     - 本地数据库 12306 建立 16 张用户分表 t_user_0 ~ t_user_15
     - 全链路联调通过：前端 → Nginx → Gateway(9000) → UserService(9001)
 
-9.4  user-service功能测试 细节优化
-9.5  gateway-service中dao dto common toolkit包的导入
-9.6  更换为微服务分库分表架构的数据库
 
-9.8 - 9.15 ticket-service模块开发(补充一下这个模块的结构,功能)
+【9.4】
+  ● user-service 功能测试与细节优化
+    - 测试用户注册流程：布隆过滤器检查 → 密码加密 → 分片写入 → 返回成功
+    - 测试用户登录流程：责任链校验 → JWT Token 签发 → 用户信息返回
+    - 测试 Token 验证：Gateway 解析 JWT → 注入 userId/username/realName 到请求头 → 下游服务获取
+    - 用户注销功能：清除 Token 缓存 + 登出日志
+    - 旅客信息管理：乘车人增删改查（关联用户ID，支持身份证/护照多种证件类型）
+    - 用户信息脱敏：身份证中间位星号 / 手机号中间位星号
 
+
+【9.5】
+  ● gateway-service 工程结构完善
+    - 导入 dao 层基础依赖（database-spring-boot-starter）
+    - 导入 dto 层通用数据传输对象
+    - 导入 common 层工具类（枚举、线程池、工具方法）
+    - 导入 toolkit 工具包（日期、字符串、加密等通用工具）
+    - 统一项目结构使其与 user-service 保持一致
+
+
+【9.6】
+  ● 数据库架构切换：单体库 → 微服务分库分表
+    - 原架构：所有表在同一个 12306 数据库内
+    - 新架构：按微服务拆分为独立数据库
+      · 12306_user   → user-service  专用（t_user_0 ~ t_user_15）
+      · 12306_ticket → ticket-service 专用
+      · 12306_order  → order-service 专用（含分库分表 t_order_0 ~ t_order_15）
+      · 12306_pay_0  → pay-service 专用库1（t_pay_0 ~ t_pay_31）
+      · 12306_pay_1  → pay-service 专用库2（t_pay_0 ~ t_pay_31）
+    - 各 service 的 ShardingSphere 配置指向各自专属数据库
+    - 跨库查询场景改为 Feign 远程调用 + RocketMQ 异步通知
+
+
+============================================================================
+                    ticket-service 模块 (9.8 - 9.15)
+============================================================================
+
+【端口】9002
+【数据库】12306_ticket
+【服务名】java12306-ticket${unique-name:}-service
+
+┌──────────────────────────────────────────────────────────────┐
+│                     包结构一览                                │
+├───────────────-┬──────────────────────────────────────────────┤
+│ common/       │ 常量(RocketMQ/Redis Key)、枚举(座位状态/       │
+│               │ 车次品牌/车型/退票类型等)                      │
+├───────────────┼──────────────────────────────────────────────┤
+│ config/       │ Hippo4j 动态线程池配置                        │
+├───────────────┼──────────────────────────────────────────────┤
+│ controller/   │ 3个控制器：                                   │
+│               │  · RegionStationController 地区站点查询       │
+│               │  · TicketController 车票查询/购票/退票/取消    │
+│               │  · TrainStationController 列车经停站查询      │
+├───────────────┼──────────────────────────────────────────────┤
+│ dao/          │ 9个实体 + 9个Mapper：                         │
+│               │  · TrainDO      列车信息(车次号/品牌/车型)    │
+│               │  · CarriageDO   车厢信息(厢号/座位类型/座位数) │
+│               │  · SeatDO       座位信息(座位号/状态/坐标)     │
+│               │  · StationDO    站点基础数据                   │
+│               │  · RegionDO     地区信息                      │
+│               │  · TrainStationRelationDO 列车站点关联        │
+│               │  · TrainStationDO       列车经停站详情        │
+│               │  · TrainStationPriceDO  区间票价              │
+│               │  · TicketDO     车票信息                      │
+├───────────────┼──────────────────────────────────────────────┤
+│ dto/          │ 请求/响应 DTO 和领域 DTO：                    │
+│               │  · 购票请求(PurchaseTicketReqDTO)             │
+│               │  · 退票/取消请求(CancelTicketOrderReqDTO)     │
+│               │  · 车票查询请求(TicketPageQueryReqDTO)        │
+│               │  · 座位类型统计DTO(SeatTypeCountDTO)          │
+│               │  · 乘车人详情(PurchaseTicketPassengerDetail)  │
+├───────────────┼──────────────────────────────────────────────┤
+│ mq/           │ 消息队列：                                    │
+│               │  · CanalCommonSyncBinlogConsumer             │
+│               │    监听MySQL Binlog同步更新Redis座位缓存       │
+│               │  · DelayCloseOrderConsumer                   │
+│               │    延迟消息：支付超时关闭订单释放座位          │
+│               │  · PayResultCallbackTicketConsumer            │
+│               │    支付成功回调：锁定车票座位                  │
+├───────────────┼──────────────────────────────────────────────┤
+│ remote/       │ Feign远程调用：                               │
+│               │  · PayRemoteService 调用pay-service查支付状态 │
+│               │  · TicketOrderRemoteService 调用order-service │
+│               │  · UserRemoteService 调用user-service查乘客   │
+├───────────────┼──────────────────────────────────────────────┤
+│ service/      │ 核心业务层：                                  │
+│               │  · TicketService 车票查询/购票/退票           │
+│               │  · SeatService 座位状态管理                   │
+│               │  · TrainStationService 列车站点查询           │
+│               │  · RegionStationService 地区站点查询           │
+│               │  · CarriageService 车厢信息查询               │
+│               │  · cache/SeatMarginCacheLoader 座位库存缓存   │
+├───────────────┼──────────────────────────────────────────────┤
+│ service/       │ 购票核心（策略+责任链+模板方法）：            │
+│ handler/       │ · 座位Bitmap检查(硬座/软座/硬卧/二等座/      │
+│ ticket/        │   一等座/商务座各自实现)                      │
+│               │ · 座位选择器(顺序分配/选择)                   │
+│               │ · 令牌桶限流(TicketAvailabilityTokenBucket)   │
+│               │ · 责任链过滤器(参数校验→库存检查→重复检查)    │
+│               │ · 策略模式(商务座/一等座/二等座不同购票逻辑)  │
+├───────────────┼──────────────────────────────────────────────┤
+│ toolkit/      │ 工具类：                                     │
+│               │  · CarriageVacantSeatCalculateUtil 空座计算   │
+│               │  · SeatNumberUtil 座位号工具                  │
+│               │  · StationCalculateUtil 站点区间计算           │
+│               │  · TimeStringComparator 时间字符串比较         │
+│               │  · ChooseSeatUtil 选座工具                    │
+│               │  · SurplusNeedMatchSeatUtil 余票匹配          │
+└───────────────┴──────────────────────────────────────────────┘
+
+【核心业务流程】
+  车票查询：RegionStation/ListTrainQuery → Redis缓存余票 → 返回可用车次
+  购票锁定：purchaseTickets → BitMap检查座位 → 令牌桶限流 → 责任链校验
+           → 策略模式选车厢 → 锁定座位 → 调order-service创建订单 →
+           → 发延迟消息(15分钟未支付自动释放)
+  支付回调：PayResultCallbackTicketConsumer 收到支付成功消息 → 座椅状态改为已售
+  退票取消：cancelTicketOrder → 释放座位 → 更新座位状态 → 调pay-service退款
+  Canal同步：CanalCommonSyncBinlogConsumer 监听 t_seat 表变更 → 实时更新Redis缓存
+
+
+============================================================================
+                    order-service 模块 (9.17 - 9.19)
+============================================================================
+
+【端口】9004
+【数据库】12306_order (分库分表)
+【服务名】java12306-order${unique-name:}-service
+
+┌──────────────────────────────────────────────────────────────┐
+│                     包结构一览                                │
+├───────────────-┬──────────────────────────────────────────────┤
+│ common/       │ 常量(OrderRocketMQConstant)、枚举(订单状态/   │
+│               │ 订单明细状态/支付渠道/退票类型/错误码)        │
+├───────────────┼──────────────────────────────────────────────┤
+│ controller/   │ TicketOrderController                        │
+│               │  · POST /ticket/query          查询车票订单   │
+│               │  · POST /ticket/create         创建车票订单   │
+│               │  · POST /ticket/cancel         取消车票订单   │
+│               │  · GET  /ticket/query          按订单号查询   │
+│               │  · POST /ticket/close          关闭车票订单   │
+│               │  · GET  /ticket/page           分页查询       │
+│               │  · GET  /ticket/self/page      用户自查询     │
+├───────────────┼──────────────────────────────────────────────┤
+│ dao/          │ 分库分表算法（按order_sn后6位hash → 2库32表）│
+│               │  · OrderDataBaseComplexAlgorithm  分库算法    │
+│               │  · OrderTableComplexAlgorithm     分表算法    │
+│               │ 3个实体 + 3个Mapper：                         │
+│               │  · OrderDO           订单主表(t_order)        │
+│               │  · OrderItemDO       订单明细表(t_order_item) │
+│               │  · OrderItemPassengerDO 乘车人关联表          │
+├───────────────┼──────────────────────────────────────────────┤
+│ dto/          │ 请求/响应 DTO：                               │
+│               │  · TicketOrderCreateReqDTO  创建订单请求      │
+│               │  · TicketOrderItemQueryReqDTO 订单明细查询    │
+│               │  · TicketOrderDetailRespDTO 订单详情响应      │
+│               │  · TicketOrderPageQueryReqDTO 分页查询请求    │
+│               │  · OrderStatusReversalDTO 状态反转传递        │
+├───────────────┼──────────────────────────────────────────────┤
+│ mq/           │ 消息队列（生产+消费）：                        │
+│               │  Consumer端：                                │
+│               │  · PayResultCallbackOrderConsumer            │
+│               │    消费pay-service发来的支付成功消息          │
+│               │    → 更新order状态为"已支付"                  │
+│               │  · RefundResultCallbackOrderConsumer          │
+│               │    消费pay-service发来的退款结果消息          │
+│               │    → 更新order状态为"已关闭"                  │
+│               │  Producer端：                                │
+│               │  · DelayCloseOrderSendProduce                │
+│               │    发送延迟消息(15分钟未支付自动关闭)          │
+├───────────────┼──────────────────────────────────────────────┤
+│ remote/       │ Feign远程调用：                               │
+│               │  · UserRemoteService 调用user-service查用户   │
+├───────────────┼──────────────────────────────────────────────┤
+│ serialize/    │ 序列化处理：                                  │
+│               │  · IdCardDesensitizationSerializer           │
+│               │    身份证序列化脱敏(保留前3后4位)              │
+│               │  · PhoneDesensitizationSerializer            │
+│               │    手机号序列化脱敏(保留前3后4位)              │
+├───────────────┼──────────────────────────────────────────────┤
+│ service/      │ 核心业务层：                                  │
+│               │  · OrderService 订单CRUD / 状态流转           │
+│               │  · OrderItemService 订单明细管理              │
+│               │  · OrderPassengerRelationService 乘车人关联   │
+│               │  · orderid/                                    │
+│               │    · OrderIdGeneratorManager 订单号生成器     │
+│               │      (雪花算法+Redis分布式锁分配WorkerId)      │
+│               │    · DistributedIdGenerator 雪花ID实现         │
+└───────────────┴──────────────────────────────────────────────┘
+
+【核心业务流程】
+  创建订单：ticket-service调用 → OrderService.createTicketOrder()
+           → 生成18位订单号(orderSn) → 批量插入OrderDO+OrderItemDO+乘车人DO
+           → 返回orderSn给ticket-service
+  支付回调：PayResultCallbackOrderConsumer 收到 pay-service 支付成功消息
+           → 查询订单 → 状态改为"已支付" → 关联支付流水号
+  退款回调：RefundResultCallbackOrderConsumer 收到 pay-service 退款成功消息
+           → 查询订单 → 状态改为"已关闭"
+  超时关闭：DelayCloseOrderSendProduce 发送延迟15分钟消息
+           → DelayCloseOrderConsumer(在ticket-service) 收到后释放座位
+  订单查询：支持按orderSn精确查 / 按用户ID分页查 / 按状态筛选查
+
+【订单状态机】
+  待支付(0) → 已支付(10) → [可选: 部分退票(20)]
+  待支付(0) → 已取消(30)
+  待支付(0) → 已关闭(40) (超时15分钟)
+
+
+============================================================================
+                    pay-service 模块 (9.20)
+============================================================================
+
+【端口】9003
+【数据库】12306_pay_0 / 12306_pay_1 (分库分表)
+【服务名】java12306-pay${unique-name:}-service
+
+┌──────────────────────────────────────────────────────────────┐
+│                     包结构一览                                │
+├───────────────-┬──────────────────────────────────────────────┤
+│ config/       │ AliPayProperties 支付宝配置绑定               │
+│               │  · app-id / private-key / alipay-public-key  │
+│               │  · server-url(沙箱) / notify-url(回调)        │
+├───────────────┼──────────────────────────────────────────────┤
+│ controller/   │ 3个控制器：                                   │
+│               │  · PayController         支付创建+查询        │
+│               │  · PayCallbackController 支付宝异步回调入口    │
+│               │  · RefundController      退款请求入口          │
+├───────────────┼──────────────────────────────────────────────┤
+│ common/       │ 常量(PayRocketMQConstant/RedisKeyConstant)    │
+│               │ 枚举(PayChannelEnum/TradeStatusEnum/          │
+│               │     PayTradeTypeEnum/RefundTypeEnum)          │
+├───────────────┼──────────────────────────────────────────────┤
+│ dao/          │ 分库分表算法（按order_sn/pay_sn后6位hash →   │
+│               │ 2库各32表 = 64物理分片）                       │
+│               │  · PayDataBaseComplexAlgorithm 分库算法       │
+│               │  · PayTableComplexAlgorithm  分表算法         │
+│               │ 2个实体 + 2个Mapper：                         │
+│               │  · PayDO    支付单(t_pay)                     │
+│               │  · RefundDO 退款单(t_refund)                  │
+├───────────────┼──────────────────────────────────────────────┤
+│ dto/          │ PayCommand(前端请求) / PayRespDTO(支付响应)   │
+│               │ PayRequest/PayResponse(PayCallbackRequest)    │
+│               │ AliPayRequest/AliPayCallbackRequest(支付宝)   │
+│               │ RefundCommand/RefundReqDTO/RefundRespDTO      │
+├───────────────┼──────────────────────────────────────────────┤
+│ handler/       │ 策略模式 Handler（支付/回调/退款三组）：      │
+│               │  · AbstractPayHandler  支付策略基类           │
+│               │  · AbstractPayCallbackHandler 回调策略基类    │
+│               │  · AbstractRefundHandler 退款策略基类         │
+│               │  · AliPayNativeHandler                      │
+│               │    支付宝电脑网站支付(FAST_INSTANT_TRADE_PAY) │
+│               │    调用pageExecute()返回支付页面HTML           │
+│               │    含@Retryable重试机制(最多3次)              │
+│               │  · AliPayCallbackHandler                     │
+│               │    支付宝异步回调处理 → 状态映射 → 更新支付单 │
+│               │  · AliRefundNativeHandler                    │
+│               │    支付宝退款(校验code=10000+fundChange=Y)    │
+│               │    分→元金额转换，含@Retryable重试             │
+├───────────────┼──────────────────────────────────────────────┤
+│ mq/           │ Producer(只生产不消费)：                       │
+│               │  · AbstractCommonSendProduceTemplate         │
+│               │    模板方法模式，封装syncSend公共逻辑          │
+│               │  · PayResultCallbackOrderSendProduce         │
+│               │    Topic: pay-service_topic                   │
+│               │    Tag:  pay_service_callback_pay_result_tag │
+│               │  · RefundResultCallbackOrderSendProduce       │
+│               │    Topic: pay-service_topic                   │
+│               │    Tag:  pay_service_callback_refund_result_tag│
+│               │ Event:                                       │
+│               │  · PayResultCallbackOrderEvent               │
+│               │    orderSn/tradeNo/totalAmount/gmtPayment    │
+│               │  · RefundResultCallbackOrderEvent            │
+│               │    orderSn/refundType/退款明细列表           │
+├───────────────┼──────────────────────────────────────────────┤
+│ remote/       │ Feign远程调用：                               │
+│               │  · TicketOrderRemoteService                  │
+│               │    退款时查询order-service获取车票订单详情    │
+├───────────────┼──────────────────────────────────────────────┤
+│ service/      │ 核心业务层：                                  │
+│               │  · PayService / PayServiceImpl              │
+│               │    commonPay(): 幂等防重 → 策略分发 →        │
+│               │    生成pay_sn → 保存PayDO → 缓存结果         │
+│               │    callbackPay(): 查询→更新支付单→条件发MQ  │
+│               │    getPayInfoByOrderSn(): 前端轮询查询状态   │
+│               │  · RefundService / RefundServiceImpl        │
+│               │    commonRefund(): 查支付单→Feign查车票→    │
+│               │    创建RefundDO→策略退款→更新双表→发MQ      │
+│               │  · payid/                                    │
+│               │     PayIdGeneratorManager:                   │
+│               │     雪花ID(18位)+orderSn后6位→pay_sn         │
+│               │     (后6位嵌入保证同一订单的支付单落同一分片) │
+├───────────────┼──────────────────────────────────────────────┤
+│ convert/      │ 数据转换层：                                  │
+│               │  · PayRequestConvert                       │
+│               │    PayCommand → PayRequest(按渠道判断类型)   │
+│               │  · PayCallbackRequestConvert               │
+│               │    PayCallbackCommand → PayCallbackRequest  │
+│               │  · RefundRequestConvert                    │
+│               │    RefundCommand → RefundRequest            │
+└───────────────┴──────────────────────────────────────────────┘
+
+【核心业务流程】
+  创建支付：PayController.pay()
+    → @Idempotent幂等检查(Redis SETNX锁)
+    → 策略模式选AliPayNativeHandler
+    → 调支付宝pageExecute()返回支付页面HTML
+    → 生成pay_sn(雪花ID+orderSn后6位→路由一致性)
+    → 保存PayDO(金额元→分)
+    → Redis缓存支付结果(10分钟)
+    → 返回HTML给前端→跳转支付宝收银台
+
+  支付回调：支付宝POST至 PayCallbackController.callbackAlipay()
+    → 策略模式选AliPayCallbackHandler
+    → PayService.callbackPay()
+    → 更新支付单(tradeNo/status/payAmount/gmtPayment)
+    → 若TRADE_SUCCESS→MQ通知order-service修改订单状态
+
+  用户退票：RefundController.commonRefund()
+    → 查询支付单→Feign调order-service查车票订单详情
+    → 创建退款单(遍历每张票插入t_refund)
+    → 策略模式选AliRefundNativeHandler→支付宝退款API
+    → 更新支付单和退款单状态
+    → 若TRADE_CLOSED→MQ通知order-service修改订单为已关闭
+
+【支付状态机】
+  WAIT_BUYER_PAY(0) → TRADE_SUCCESS(20) / TRADE_CLOSED(10)
+  TRADE_CLOSED(10) 时触发退款 → 订单关闭
+
+【关键设计亮点】
+  - 策略模式：支付/回调/退款三组Handler，运行时动态匹配渠道
+  - 模板方法：MQ消息发送统一封装，子类只需提供Topic/Tag和消息体
+  - 幂等防重：@Idempotent(SPEL)+Redis SETNX防止重复创建支付单
+  - 分库分表：pay_sn嵌入orderSn后缀，保证支付单和订单落在同一分片
+  - 重试机制：@Retryable支付失败自动重试(3次,间隔1s/1.5s/2.25s)
+  - 金额单位：数据库统一存分(Integer)，避免浮点数精度问题
+
+
+============================================================================
+                    微服务总览
+============================================================================
+
+┌─────────────────────────────────────────────────────────────────┐
+│  服务             端口  数据库         核心职责                   │
+├─────────────────────────────────────────────────────────────────┤
+│  gateway-service  9000  无            网关/Token校验/路由分发     │
+│  user-service     9001  12306_user    用户注册/登录/旅客管理      │
+│  ticket-service   9002  12306_ticket  车票查询/购票/座位管理      │
+│  pay-service      9003  12306_pay_0/1 支付/退款/支付宝对接        │
+│  order-service    9004  12306_order   订单CRUD/状态流转           │
+└─────────────────────────────────────────────────────────────────┘
+
+  调用链路：
+  前端 → Nginx(80) → Gateway(9000) → 路由到各微服务
+    user-service   ← Feign/请求头传递用户信息
+    ticket-service ← 查询Redis座位缓存 + 调order-service创单
+    pay-service    ← 支付宝沙箱 + 回调通过natapp内网穿透
+    order-service  ← MQ消费pay-service的支付/退款结果
+
+  中间件依赖：
+    Nacos      8848/9848  服务注册发现
+    Redis      6379       分布式缓存/锁/幂等/BitMap座位/令牌桶
+    RocketMQ   9876       异步消息(支付结果/退款结果/延迟关单)
+    MySQL      3306       持久化(分库分表/ShardingSphere)
+    Canal      11111      Binlog监听TCP端口(实时同步座位缓存)
+              9099       JDWP远程调试端口
+
+  技术栈：
+    Spring Boot 3.x + Spring Cloud Alibaba 2022.x
+    MyBatis-Plus + ShardingSphere-JDBC (分库分表)
+    RocketMQ (消息队列) + Redis (缓存/锁/BitMap)
+    Alipay-SDK (支付) + Canal (Binlog同步)
+    Hippo4j (动态线程池) + Redisson (分布式锁)
+    Feign (远程调用) + JWT (认证)

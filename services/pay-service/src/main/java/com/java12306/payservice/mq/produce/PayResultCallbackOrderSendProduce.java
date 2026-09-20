@@ -33,7 +33,14 @@ import org.springframework.stereotype.Component;
 import java.util.UUID;
 
 /**
- * 支付结果回调订单生产者
+ * 支付结果回调订单生产者 - 支付成功后通知order-service
+ * 
+ * ---- 消息路由 ----
+ * Topic: java12306_pay-service_topic
+ * Tag:    pay_service_callback_pay_result_tag
+ * Message: MessageWrapper<PayResultCallbackOrderEvent>
+ * 
+ * 消费方: order-service的PayResultCallbackOrderConsumer
  */
 @Slf4j
 @Component

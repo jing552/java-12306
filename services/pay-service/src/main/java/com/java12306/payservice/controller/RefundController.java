@@ -28,7 +28,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 退款控制层
+ * 退款控制层 - 独立退款API
+ * 
+ * 从PayController中迁移出来的退款接口
+ * POST /api/pay-service/common/refund → 公共退款
  */
 @RestController
 @RequiredArgsConstructor

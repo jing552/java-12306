@@ -18,6 +18,7 @@
 package com.java12306.orderservice.service.impl;
 
 import cn.crane4j.annotation.AutoOperate;
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.collection.ListUtil;
 import cn.hutool.core.text.StrBuilder;
 import com.alibaba.fastjson2.JSON;
@@ -90,7 +91,11 @@ public class OrderServiceImpl implements OrderService {
     public TicketOrderDetailRespDTO queryTicketOrderByOrderSn(String orderSn) {
         LambdaQueryWrapper<OrderDO> queryWrapper = Wrappers.lambdaQuery(OrderDO.class)
                 .eq(OrderDO::getOrderSn, orderSn);
-        OrderDO orderDO = orderMapper.selectOne(queryWrapper);
+        List<OrderDO> orderDOList = orderMapper.selectList(queryWrapper);
+        if (CollUtil.isEmpty(orderDOList)) {
+            return null;
+        }
+        OrderDO orderDO = orderDOList.get(0);
         TicketOrderDetailRespDTO result = BeanUtil.convert(orderDO, TicketOrderDetailRespDTO.class);
         LambdaQueryWrapper<OrderItemDO> orderItemQueryWrapper = Wrappers.lambdaQuery(OrderItemDO.class)
                 .eq(OrderItemDO::getOrderSn, orderSn);
@@ -215,8 +220,8 @@ public class OrderServiceImpl implements OrderService {
         LambdaQueryWrapper<OrderDO> queryWrapper = Wrappers.lambdaQuery(OrderDO.class)
                 .eq(OrderDO::getOrderSn, orderSn)
                 .select(OrderDO::getStatus);
-        OrderDO orderDO = orderMapper.selectOne(queryWrapper);
-        if (Objects.isNull(orderDO) || orderDO.getStatus() != OrderStatusEnum.PENDING_PAYMENT.getStatus()) {
+        List<OrderDO> orderDOList = orderMapper.selectList(queryWrapper);
+        if (CollUtil.isEmpty(orderDOList) || orderDOList.get(0).getStatus() != OrderStatusEnum.PENDING_PAYMENT.getStatus()) {
             return false;
         }
         // 原则上订单关闭和订单取消这两个方法可以复用，为了区分未来考虑到的场景，这里对方法进行拆分但复用逻辑
@@ -232,10 +237,12 @@ public class OrderServiceImpl implements OrderService {
         String orderSn = requestParam.getOrderSn();
         LambdaQueryWrapper<OrderDO> queryWrapper = Wrappers.lambdaQuery(OrderDO.class)
                 .eq(OrderDO::getOrderSn, orderSn);
-        OrderDO orderDO = orderMapper.selectOne(queryWrapper);
-        if (orderDO == null) {
+        List<OrderDO> orderDOList = orderMapper.selectList(queryWrapper);
+        if (CollUtil.isEmpty(orderDOList)) {
             throw new ServiceException(OrderCanalErrorCodeEnum.ORDER_CANAL_UNKNOWN_ERROR);
-        } else if (orderDO.getStatus() != OrderStatusEnum.PENDING_PAYMENT.getStatus()) {
+        }
+        OrderDO orderDO = orderDOList.get(0);
+        if (orderDO.getStatus() != OrderStatusEnum.PENDING_PAYMENT.getStatus()) {
             throw new ServiceException(OrderCanalErrorCodeEnum.ORDER_CANAL_STATUS_ERROR);
         }
         RLock lock = redissonClient.getLock(StrBuilder.create("order:canal:order_sn_").append(orderSn).toString());
@@ -272,10 +279,12 @@ public class OrderServiceImpl implements OrderService {
     public void statusReversal(OrderStatusReversalDTO requestParam) {
         LambdaQueryWrapper<OrderDO> queryWrapper = Wrappers.lambdaQuery(OrderDO.class)
                 .eq(OrderDO::getOrderSn, requestParam.getOrderSn());
-        OrderDO orderDO = orderMapper.selectOne(queryWrapper);
-        if (orderDO == null) {
+        List<OrderDO> orderDOList = orderMapper.selectList(queryWrapper);
+        if (CollUtil.isEmpty(orderDOList)) {
             throw new ServiceException(OrderCanalErrorCodeEnum.ORDER_CANAL_UNKNOWN_ERROR);
-        } else if (orderDO.getStatus() != OrderStatusEnum.PENDING_PAYMENT.getStatus()) {
+        }
+        OrderDO orderDO = orderDOList.get(0);
+        if (orderDO.getStatus() != OrderStatusEnum.PENDING_PAYMENT.getStatus()) {
             throw new ServiceException(OrderCanalErrorCodeEnum.ORDER_CANAL_STATUS_ERROR);
         }
         RLock lock = redissonClient.getLock(StrBuilder.create("order:status-reversal:order_sn_").append(requestParam.getOrderSn()).toString());
@@ -333,11 +342,13 @@ public class OrderServiceImpl implements OrderService {
         return PageUtil.convert(orderItemPassengerPage, each -> {
             LambdaQueryWrapper<OrderDO> orderQueryWrapper = Wrappers.lambdaQuery(OrderDO.class)
                     .eq(OrderDO::getOrderSn, each.getOrderSn());
-            OrderDO orderDO = orderMapper.selectOne(orderQueryWrapper);
+            List<OrderDO> orderDOList = orderMapper.selectList(orderQueryWrapper);
+            OrderDO orderDO = CollUtil.isNotEmpty(orderDOList) ? orderDOList.get(0) : null;
             LambdaQueryWrapper<OrderItemDO> orderItemQueryWrapper = Wrappers.lambdaQuery(OrderItemDO.class)
                     .eq(OrderItemDO::getOrderSn, each.getOrderSn())
                     .eq(OrderItemDO::getIdCard, each.getIdCard());
-            OrderItemDO orderItemDO = orderItemMapper.selectOne(orderItemQueryWrapper);
+            List<OrderItemDO> orderItemDOList = orderItemMapper.selectList(orderItemQueryWrapper);
+            OrderItemDO orderItemDO = CollUtil.isNotEmpty(orderItemDOList) ? orderItemDOList.get(0) : null;
             TicketOrderDetailSelfRespDTO actualResult = BeanUtil.convert(orderDO, TicketOrderDetailSelfRespDTO.class);
             BeanUtil.convertIgnoreNullAndBlank(orderItemDO, actualResult);
             return actualResult;

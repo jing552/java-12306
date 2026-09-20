@@ -21,15 +21,18 @@ import com.java12306.payservice.dto.base.PayRequest;
 import com.java12306.payservice.dto.base.PayResponse;
 
 /**
- * 抽象支付组件
+ * 抽象支付组件 - 策略模式基类
+ * 所有支付渠道（支付宝、微信等）必须继承此类实现pay()方法
+ * 配合AbstractStrategyChoose实现运行时动态选择支付渠道
  */
 public abstract class AbstractPayHandler {
 
     /**
      * 支付抽象接口
+     * 发起第三方支付请求，返回支付页面HTML/跳转URL
      *
-     * @param payRequest 支付请求参数
-     * @return 支付响应参数
+     * @param payRequest 支付请求参数（包含订单号、金额、渠道等）
+     * @return 支付响应参数（包含支付跳转页面或二维码链接）
      */
     public abstract PayResponse pay(PayRequest payRequest);
 }

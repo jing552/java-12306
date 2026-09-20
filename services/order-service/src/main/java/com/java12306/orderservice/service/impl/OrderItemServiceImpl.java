@@ -93,10 +93,11 @@ public class OrderItemServiceImpl extends ServiceImpl<OrderItemMapper, OrderItem
         // 1. 查主订单是否存在
         LambdaQueryWrapper<OrderDO> queryWrapper = Wrappers.lambdaQuery(OrderDO.class)
                 .eq(OrderDO::getOrderSn, requestParam.getOrderSn());
-        OrderDO orderDO = orderMapper.selectOne(queryWrapper);
-        if (orderDO == null) {
+        List<OrderDO> orderDOList = orderMapper.selectList(queryWrapper);
+        if (CollectionUtil.isEmpty(orderDOList)) {
             throw new ServiceException(OrderCanalErrorCodeEnum.ORDER_CANAL_UNKNOWN_ERROR);
         }
+        OrderDO orderDO = orderDOList.get(0);
         // 2. 获取分布式锁，防止退款回调和支付回调并发修改同一订单状态
         RLock lock = redissonClient.getLock(StrBuilder.create("order:status-reversal:order_sn_").append(requestParam.getOrderSn()).toString());
         if (!lock.tryLock()) {

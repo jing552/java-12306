@@ -53,7 +53,7 @@ public enum PayTradeTypeEnum {
     private final Integer code;
 
     /**
-     * 根据名称查找码值
+     * 根据码值查找名称
      */
     public static String findNameByCode(Integer code) {
         return Arrays.stream(PayTradeTypeEnum.values())

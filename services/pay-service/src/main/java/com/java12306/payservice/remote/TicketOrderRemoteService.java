@@ -24,7 +24,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * 车票订单远程服务调用
+ * 车票订单远程服务调用 - Feign调用order-service
+ * 
+ * 退款时需要查询车票订单详情（车次、座位、乘车人等信息）
+ * 通过Feign声明式调用order-service的 /api/order-service/order/ticket/query 接口
+ * 
+ * value: Nacos服务名 → java12306-order-service
+ * url:   本地调试兜底地址 → ${aggregation.remote-url:} (无配置时走Nacos)
  */
 @FeignClient(value = "java12306-order${unique-name:}-service", url = "${aggregation.remote-url:}")
 public interface TicketOrderRemoteService {

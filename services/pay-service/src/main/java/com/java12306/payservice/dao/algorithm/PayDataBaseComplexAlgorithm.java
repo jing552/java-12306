@@ -30,7 +30,13 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * 支付数据库复合分片算法配置
+ * 支付数据库复合分片算法配置 - 按order_sn/pay_sn决定路由到哪个库
+ * 
+ * ---- 分片规则 ----
+ * 2个数据库: ds_0, ds_1
+ * 分片键: order_sn (优先) 或 pay_sn
+ * 算法: 取order_sn后6位hash → %32(总分片) → /16(每库表数) → 库编号
+ * 示例: order_sn="xxx123456" → hash("123456")%32/16 → 如果结果0→ds_0, 结果1→ds_1
  */
 public class PayDataBaseComplexAlgorithm implements ComplexKeysShardingAlgorithm {
 

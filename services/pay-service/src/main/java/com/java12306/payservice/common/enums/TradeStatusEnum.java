@@ -107,7 +107,9 @@ public enum TradeStatusEnum {
      * @return 真实的交易状态，入库使用
      */
     public static String queryActualTradeStatus(String tradeStatus) {
-        Optional<TradeStatusEnum> tradeStatusEnum = Arrays.stream(TradeStatusEnum.values()).filter(each -> each.tradeStatus().contains(tradeStatus)).findFirst();
+        Optional<TradeStatusEnum> tradeStatusEnum = Arrays.stream(TradeStatusEnum.values())
+                .filter(each -> each.tradeStatus().contains(tradeStatus))
+                .findFirst();
         return tradeStatusEnum.orElseThrow(() -> new ServiceException("未找到支付状态")).toString();
     }
 

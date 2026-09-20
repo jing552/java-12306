@@ -18,6 +18,7 @@
 package com.java12306.ticketservice.service.handler.ticket.filter.query;
 
 import lombok.RequiredArgsConstructor;
+import com.java12306.framework.starter.common.toolkit.EnvironmentUtil;
 import com.java12306.ticketservice.dto.req.TicketPageQueryReqDTO;
 import com.java12306.framework.starter.convention.exception.ClientException;
 import org.springframework.stereotype.Component;
@@ -35,7 +36,7 @@ public class TrainTicketQueryParamBaseVerifyChainFilter implements TrainTicketQu
 
     @Override
     public void handler(TicketPageQueryReqDTO requestParam) {
-        if (requestParam.getDepartureDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDate().isBefore(LocalDate.now())) {
+        if (!EnvironmentUtil.isDevEnvironment() && requestParam.getDepartureDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDate().isBefore(LocalDate.now())) {
             throw new ClientException("出发日期不能小于当前日期");
         }
         if (Objects.equals(requestParam.getFromStation(), requestParam.getToStation())) {

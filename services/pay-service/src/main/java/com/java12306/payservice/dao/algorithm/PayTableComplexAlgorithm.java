@@ -29,7 +29,12 @@ import java.util.Map;
 import java.util.Properties;
 
 /**
- * 支付表相关复合分片算法配置
+ * 支付表相关复合分片算法配置 - 按order_sn/pay_sn决定路由到哪张表
+ * 
+ * ---- 分片规则 ----
+ * 每个库32张表: t_pay_0 ~ t_pay_31
+ * 算法: 取order_sn后6位hash → %32 → 表编号
+ * 总数据分布: 2库 × 32表 = 64个物理分片
  */
 public class PayTableComplexAlgorithm implements ComplexKeysShardingAlgorithm {
 
